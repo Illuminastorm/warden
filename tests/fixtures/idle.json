@@ -1,0 +1,1476 @@
+{
+  "ts": 1796208873.1388211,
+  "procs": [
+    {
+      "pid": 1100,
+      "ppid": 1,
+      "uid": 1000,
+      "name": "systemd",
+      "exe": "/usr/lib/systemd/systemd",
+      "cmdline": [
+        "/usr/lib/systemd/systemd",
+        "--user"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/init.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 15.3,
+      "gpu_pct": null,
+      "started_at": 1796188785.38,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1102,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "(sd-pam)",
+      "exe": null,
+      "cmdline": [
+        "(sd-pam)"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/init.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 3.8,
+      "gpu_pct": null,
+      "started_at": 1796188785.39,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1109,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "dbus-broker-launch",
+      "exe": "/usr/bin/dbus-broker-launch",
+      "cmdline": [
+        "/usr/bin/dbus-broker-launch",
+        "--scope",
+        "user"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/dbus-broker.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 3.9,
+      "gpu_pct": null,
+      "started_at": 1796188785.49,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1110,
+      "ppid": 1109,
+      "uid": 1000,
+      "name": "dbus-broker",
+      "exe": "/usr/bin/dbus-broker",
+      "cmdline": [
+        "dbus-broker",
+        "--log",
+        "11",
+        "--controller"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/dbus-broker.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 3.8,
+      "gpu_pct": null,
+      "started_at": 1796188785.5,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1111,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "python3",
+      "exe": "/usr/bin/python3.14",
+      "cmdline": [
+        "python3",
+        "~/.local/bin/ds-mouse"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/ds-mouse.service",
+      "cpu_pct": 0.5,
+      "rss_mb": 22.8,
+      "gpu_pct": null,
+      "started_at": 1796188785.5,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1112,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "mpd",
+      "exe": "/usr/bin/mpd",
+      "cmdline": [
+        "/usr/bin/mpd",
+        "--systemd"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/mpd.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 70.3,
+      "gpu_pct": null,
+      "started_at": 1796188785.5,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1113,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "pipewire",
+      "exe": "/usr/bin/pipewire",
+      "cmdline": [
+        "/usr/bin/pipewire"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/pipewire.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 12.9,
+      "gpu_pct": null,
+      "started_at": 1796188785.5,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1118,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "gnome-keyring-daemon",
+      "exe": "/usr/bin/gnome-keyring-daemon",
+      "cmdline": [
+        "/usr/bin/gnome-keyring-daemon",
+        "--foreground",
+        "<redacted>",
+        "--control-directory=/run/user/1000/keyring"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/gnome-keyring-daemon.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 10.0,
+      "gpu_pct": null,
+      "started_at": 1796188785.51,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1129,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "wireplumber",
+      "exe": "/usr/bin/wireplumber",
+      "cmdline": [
+        "/usr/bin/wireplumber"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wireplumber.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 36.3,
+      "gpu_pct": null,
+      "started_at": 1796188785.53,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1130,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "pipewire-pulse",
+      "exe": "/usr/bin/pipewire",
+      "cmdline": [
+        "/usr/bin/pipewire-pulse"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/pipewire-pulse.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 9.6,
+      "gpu_pct": null,
+      "started_at": 1796188785.53,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1131,
+      "ppid": 1075,
+      "uid": 1000,
+      "name": "sh",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/usr/bin/sh",
+        "/usr/lib/uwsm/signal-handler.sh",
+        "<redacted>"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/session-1.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 4.1,
+      "gpu_pct": null,
+      "started_at": 1796188785.53,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1220,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "waitpid",
+      "exe": "/usr/bin/waitpid",
+      "cmdline": [
+        "waitpid",
+        "-e",
+        "1131"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/background.slice/wayland-session-bindpid@1131.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 2.3,
+      "gpu_pct": null,
+      "started_at": 1796188785.83,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1223,
+      "ppid": 1131,
+      "uid": 1000,
+      "name": "systemctl",
+      "exe": "/usr/bin/systemctl",
+      "cmdline": [
+        "systemctl",
+        "--user",
+        "start",
+        "--wait"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/session-1.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 6.2,
+      "gpu_pct": null,
+      "started_at": 1796188785.85,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1230,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "bt-agent",
+      "exe": "/usr/bin/bt-agent",
+      "cmdline": [
+        "/usr/bin/bt-agent",
+        "-c",
+        "NoInputNoOutput"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/bt-agent.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 6.8,
+      "gpu_pct": null,
+      "started_at": 1796188785.86,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1303,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "start-hyprland",
+      "exe": "/usr/bin/start-hyprland",
+      "cmdline": [
+        "/usr/bin/start-hyprland"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 5.0,
+      "gpu_pct": null,
+      "started_at": 1796188786.05,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1334,
+      "ppid": 1303,
+      "uid": 1000,
+      "name": "Hyprland",
+      "exe": "/usr/bin/Hyprland",
+      "cmdline": [
+        "Hyprland",
+        "--watchdog-fd",
+        "4"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 9.3,
+      "rss_mb": 238.8,
+      "gpu_pct": null,
+      "started_at": 1796188786.28,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1425,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "omarchy-launch-",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/bin/bash",
+        "/usr/share/omarchy/bin/omarchy-launch-shell"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 4.2,
+      "gpu_pct": null,
+      "started_at": 1796188786.88,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1428,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "omarchy-hyprlan",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/bin/bash",
+        "/usr/share/omarchy/bin/omarchy-hyprland-monitor-watch"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-omarchy\\x2dhyprland\\x2dmonitor\\x2dwatch-9ddd00dd.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 4.2,
+      "gpu_pct": null,
+      "started_at": 1796188786.89,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1431,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "udiskie",
+      "exe": "/usr/bin/python3.14",
+      "cmdline": [
+        "/usr/bin/python",
+        "/usr/bin/udiskie",
+        "--automount",
+        "--no-notify"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-udiskie-e0b7411f.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 57.5,
+      "gpu_pct": null,
+      "started_at": 1796188786.89,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1433,
+      "ppid": 1425,
+      "uid": 1000,
+      "name": "quickshell",
+      "exe": "/usr/bin/quickshell",
+      "cmdline": [
+        "quickshell",
+        "-n",
+        "-p",
+        "/usr/share/omarchy/shell"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 1.5,
+      "rss_mb": 554.5,
+      "gpu_pct": null,
+      "started_at": 1796188786.89,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1434,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "herdr",
+      "exe": "/usr/bin/herdr",
+      "cmdline": [
+        "/usr/bin/herdr",
+        "server"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-herdr-98d2f481.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 26.4,
+      "gpu_pct": null,
+      "started_at": 1796188786.89,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1444,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "python3",
+      "exe": "/usr/bin/python3.14",
+      "cmdline": [
+        "python3",
+        "~/.local/bin/screen-average-keyboard"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 13.1,
+      "gpu_pct": null,
+      "started_at": 1796188786.89,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1512,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "Xwayland",
+      "exe": "/usr/bin/Xwayland",
+      "cmdline": [
+        "Xwayland",
+        ":0",
+        "-rootless",
+        "-core"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.5,
+      "rss_mb": 114.7,
+      "gpu_pct": null,
+      "started_at": 1796188787.11,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1549,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "at-spi-bus-launcher",
+      "exe": "/usr/lib/at-spi-bus-launcher",
+      "cmdline": [
+        "/usr/lib/at-spi-bus-launcher"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/at-spi-dbus-bus.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 8.1,
+      "gpu_pct": null,
+      "started_at": 1796188787.22,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1555,
+      "ppid": 1549,
+      "uid": 1000,
+      "name": "dbus-broker-launch",
+      "exe": "/usr/bin/dbus-broker-launch",
+      "cmdline": [
+        "/usr/bin/dbus-broker-launch",
+        "--config-file=/usr/share/defaults/at-spi2/accessibility.conf",
+        "--scope",
+        "user"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/at-spi-dbus-bus.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 3.8,
+      "gpu_pct": null,
+      "started_at": 1796188787.25,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1556,
+      "ppid": 1555,
+      "uid": 1000,
+      "name": "dbus-broker",
+      "exe": "/usr/bin/dbus-broker",
+      "cmdline": [
+        "dbus-broker",
+        "--log",
+        "10",
+        "--controller"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/at-spi-dbus-bus.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 3.0,
+      "gpu_pct": null,
+      "started_at": 1796188787.25,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1583,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "omarchy-crash-w",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/bin/bash",
+        "/usr/bin/omarchy-crash-watch"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-crash-watch.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 4.1,
+      "gpu_pct": null,
+      "started_at": 1796188787.44,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1585,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "fcitx5",
+      "exe": "/usr/bin/fcitx5",
+      "cmdline": [
+        "/usr/bin/fcitx5",
+        "--replace",
+        "--disable",
+        "notificationitem"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-fcitx5.service",
+      "cpu_pct": 0.5,
+      "rss_mb": 32.0,
+      "gpu_pct": null,
+      "started_at": 1796188787.44,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1592,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "owed",
+      "exe": "/usr/bin/owed",
+      "cmdline": [
+        "/usr/bin/owed",
+        "--prepare-intro",
+        "~/.local/state/omarchy/current/theme/backgrounds/intros/0-dot-hands.mp4"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/owed.service",
+      "cpu_pct": 0.5,
+      "rss_mb": 4.0,
+      "gpu_pct": null,
+      "started_at": 1796188787.45,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1595,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "voxtype",
+      "exe": "/usr/lib/voxtype/voxtype-avx2",
+      "cmdline": [
+        "/usr/bin/voxtype",
+        "daemon"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/voxtype.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 170.7,
+      "gpu_pct": null,
+      "started_at": 1796188787.45,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1596,
+      "ppid": 1583,
+      "uid": 1000,
+      "name": "journalctl",
+      "exe": "/usr/bin/journalctl",
+      "cmdline": [
+        "journalctl",
+        "-f",
+        "-n",
+        "0"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-crash-watch.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 16.5,
+      "gpu_pct": null,
+      "started_at": 1796188787.45,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1597,
+      "ppid": 1583,
+      "uid": 1000,
+      "name": "omarchy-crash-w",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/bin/bash",
+        "/usr/bin/omarchy-crash-watch"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-crash-watch.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 2.0,
+      "gpu_pct": null,
+      "started_at": 1796188787.45,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1598,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "uwsm",
+      "exe": "/usr/bin/python3.14",
+      "cmdline": [
+        "/usr/bin/python3",
+        "/usr/bin/uwsm",
+        "aux",
+        "app-daemon"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm-app-daemon.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 26.9,
+      "gpu_pct": null,
+      "started_at": 1796188787.45,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1599,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "xdg-desktop-portal",
+      "exe": "/usr/lib/xdg-desktop-portal",
+      "cmdline": [
+        "/usr/lib/xdg-desktop-portal"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/xdg-desktop-portal.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 17.6,
+      "gpu_pct": null,
+      "started_at": 1796188787.46,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1652,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "xdg-permission-store",
+      "exe": "/usr/lib/xdg-permission-store",
+      "cmdline": [
+        "/usr/lib/xdg-permission-store"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/xdg-permission-store.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 6.8,
+      "gpu_pct": null,
+      "started_at": 1796188787.5,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1674,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "xdg-document-portal",
+      "exe": "/usr/lib/xdg-document-portal",
+      "cmdline": [
+        "/usr/lib/xdg-document-portal"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/xdg-document-portal.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.5,
+      "gpu_pct": null,
+      "started_at": 1796188787.54,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1705,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "xdg-desktop-portal-gtk",
+      "exe": "/usr/lib/xdg-desktop-portal-gtk",
+      "cmdline": [
+        "/usr/lib/xdg-desktop-portal-gtk"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/xdg-desktop-portal-gtk.service",
+      "cpu_pct": 0.5,
+      "rss_mb": 54.1,
+      "gpu_pct": null,
+      "started_at": 1796188787.58,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1761,
+      "ppid": 1595,
+      "uid": 1000,
+      "name": "qs",
+      "exe": "/usr/bin/quickshell",
+      "cmdline": [
+        "/usr/bin/qs",
+        "-p",
+        "/usr/share/voxtype/quickshell"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/voxtype.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 221.9,
+      "gpu_pct": null,
+      "started_at": 1796188787.68,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1768,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "at-spi2-registryd",
+      "exe": "/usr/lib/at-spi2-registryd",
+      "cmdline": [
+        "/usr/lib/at-spi2-registryd",
+        "--use-gnome-session"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-dbus\\x2d:1.23\\x2dorg.a11y.atspi.Registry.slice/dbus-:1.23-org.a11y.atspi.Registry@0.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.4,
+      "gpu_pct": null,
+      "started_at": 1796188787.69,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1770,
+      "ppid": 1761,
+      "uid": 1000,
+      "name": "voxtype-osd-quickshell",
+      "exe": "/usr/lib/voxtype/voxtype-osd-quickshell",
+      "cmdline": [
+        "/usr/lib/voxtype/voxtype-osd-quickshell",
+        "--theme-follow"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/voxtype.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.3,
+      "gpu_pct": null,
+      "started_at": 1796188787.69,
+      "steam_app_id": null
+    },
+    {
+      "pid": 1796,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "xdg-desktop-portal-hyprland",
+      "exe": "/usr/lib/xdg-desktop-portal-hyprland",
+      "cmdline": [
+        "/usr/lib/xdg-desktop-portal-hyprland"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/xdg-desktop-portal-hyprland.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 45.4,
+      "gpu_pct": null,
+      "started_at": 1796188787.72,
+      "steam_app_id": null
+    },
+    {
+      "pid": 2069,
+      "ppid": 1761,
+      "uid": 1000,
+      "name": "voxtype-audio-bridge",
+      "exe": "/usr/bin/voxtype-audio-bridge",
+      "cmdline": [
+        "/usr/bin/voxtype-audio-bridge"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/voxtype.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 6.2,
+      "gpu_pct": null,
+      "started_at": 1796188788.15,
+      "steam_app_id": null
+    },
+    {
+      "pid": 2155,
+      "ppid": 1428,
+      "uid": 1000,
+      "name": "socat",
+      "exe": "/usr/bin/socat1",
+      "cmdline": [
+        "socat",
+        "-U",
+        "-",
+        "<redacted>"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-omarchy\\x2dhyprland\\x2dmonitor\\x2dwatch-9ddd00dd.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 5.0,
+      "gpu_pct": null,
+      "started_at": 1796188788.66,
+      "steam_app_id": null
+    },
+    {
+      "pid": 2225,
+      "ppid": 1433,
+      "uid": 1000,
+      "name": "python3",
+      "exe": "/usr/bin/python3.14",
+      "cmdline": [
+        "/usr/bin/python3",
+        "/usr/share/omarchy/default/input-methods/indicator.py"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 32.8,
+      "gpu_pct": null,
+      "started_at": 1796188789.4,
+      "steam_app_id": null
+    },
+    {
+      "pid": 2226,
+      "ppid": 1433,
+      "uid": 1000,
+      "name": "inotifywait",
+      "exe": "/usr/bin/inotifywait",
+      "cmdline": [
+        "inotifywait",
+        "-m",
+        "-q",
+        "-e"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 2.5,
+      "gpu_pct": null,
+      "started_at": 1796188789.4,
+      "steam_app_id": null
+    },
+    {
+      "pid": 2461,
+      "ppid": 1433,
+      "uid": 1000,
+      "name": "inotifywait",
+      "exe": "/usr/bin/inotifywait",
+      "cmdline": [
+        "/usr/bin/inotifywait",
+        "-m",
+        "-r",
+        "-q"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 2.5,
+      "gpu_pct": null,
+      "started_at": 1796188789.78,
+      "steam_app_id": null
+    },
+    {
+      "pid": 3416,
+      "ppid": 1433,
+      "uid": 1000,
+      "name": "wl-paste",
+      "exe": "/usr/bin/wl-paste",
+      "cmdline": [
+        "wl-paste",
+        "--type",
+        "text",
+        "--watch"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 2.1,
+      "gpu_pct": null,
+      "started_at": 1796188791.09,
+      "steam_app_id": null
+    },
+    {
+      "pid": 3420,
+      "ppid": 1433,
+      "uid": 1000,
+      "name": "wl-paste",
+      "exe": "/usr/bin/wl-paste",
+      "cmdline": [
+        "wl-paste",
+        "--type",
+        "image/png",
+        "--watch"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/wayland-wm@hyprland.desktop.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 2.1,
+      "gpu_pct": null,
+      "started_at": 1796188791.09,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4451,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--ozone-platform=wayland"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.anthropic.Claude-4451.scope",
+      "cpu_pct": 1.0,
+      "rss_mb": 367.7,
+      "gpu_pct": null,
+      "started_at": 1796188797.55,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4532,
+      "ppid": 4451,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=zygote",
+        "--no-zygote-sandbox"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 58.6,
+      "gpu_pct": null,
+      "started_at": 1796188797.77,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4534,
+      "ppid": 4451,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=zygote"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 59.4,
+      "gpu_pct": null,
+      "started_at": 1796188797.77,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4555,
+      "ppid": 4534,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=zygote"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 15.5,
+      "gpu_pct": null,
+      "started_at": 1796188797.83,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4670,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "chrome_crashpad_handler",
+      "exe": "/usr/lib/claude-desktop/chrome_crashpad_handler",
+      "cmdline": [
+        "/usr/lib/claude-desktop/chrome_crashpad_handler",
+        "--no-rate-limit",
+        "--monitor-self-annotation=ptype=crashpad-handler",
+        "--database=~/.config/Claude/Crashpad"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 3.8,
+      "gpu_pct": null,
+      "started_at": 1796188798.1,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4810,
+      "ppid": 4532,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=gpu-process",
+        "--gpu-recent-crash-count=0",
+        "--ozone-platform=wayland"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.5,
+      "rss_mb": 152.0,
+      "gpu_pct": null,
+      "started_at": 1796188798.51,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4815,
+      "ppid": 4451,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=utility",
+        "--utility-sub-type=network.mojom.NetworkService",
+        "--lang=en-US"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 103.3,
+      "gpu_pct": null,
+      "started_at": 1796188798.53,
+      "steam_app_id": null
+    },
+    {
+      "pid": 4826,
+      "ppid": 4810,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=broker"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 20.9,
+      "gpu_pct": null,
+      "started_at": 1796188798.57,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5030,
+      "ppid": 4555,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=renderer",
+        "--crashpad-handler-pid=4670",
+        "<redacted>"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 110.1,
+      "gpu_pct": null,
+      "started_at": 1796188798.86,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5123,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "gvfsd-metadata",
+      "exe": "/usr/lib/gvfsd-metadata",
+      "cmdline": [
+        "/usr/lib/gvfsd-metadata"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/gvfs-metadata.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.4,
+      "gpu_pct": null,
+      "started_at": 1796188799.06,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5181,
+      "ppid": 4555,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=renderer",
+        "--crashpad-handler-pid=4670",
+        "<redacted>"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-gtk\\x2dlaunch-92bae4ac.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 705.5,
+      "gpu_pct": null,
+      "started_at": 1796188799.15,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5345,
+      "ppid": 4451,
+      "uid": 1000,
+      "name": "cowork-linux-helper",
+      "exe": "/usr/lib/claude-desktop/resources/cowork-linux-helper",
+      "cmdline": [
+        "/usr/lib/claude-desktop/resources/cowork-linux-helper",
+        "-socket",
+        "/run/user/1000/claude-cowork-vm.sock"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.anthropic.Claude-4451.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.4,
+      "gpu_pct": null,
+      "started_at": 1796188801.3,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5355,
+      "ppid": 4451,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=utility",
+        "--utility-sub-type=node.mojom.NodeService",
+        "--lang=en-US"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.anthropic.Claude-4451.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 125.6,
+      "gpu_pct": null,
+      "started_at": 1796188801.43,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5475,
+      "ppid": 4451,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=utility",
+        "--utility-sub-type=audio.mojom.AudioService",
+        "--lang=en-US"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.anthropic.Claude-4451.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 74.9,
+      "gpu_pct": null,
+      "started_at": 1796188810.6,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5664,
+      "ppid": 4451,
+      "uid": 1000,
+      "name": "claude-desktop",
+      "exe": "/usr/lib/claude-desktop/claude-desktop",
+      "cmdline": [
+        "/usr/lib/claude-desktop/claude-desktop",
+        "--type=utility",
+        "--utility-sub-type=node.mojom.NodeService",
+        "--lang=en-US"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-com.anthropic.Claude-4451.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 120.6,
+      "gpu_pct": null,
+      "started_at": 1796188830.87,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5972,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "gvfs-udisks2-volume-monitor",
+      "exe": "/usr/lib/gvfs-udisks2-volume-monitor",
+      "cmdline": [
+        "/usr/lib/gvfs-udisks2-volume-monitor"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/gvfs-udisks2-volume-monitor.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 15.8,
+      "gpu_pct": null,
+      "started_at": 1796189057.23,
+      "steam_app_id": null
+    },
+    {
+      "pid": 5978,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "gvfs-mtp-volume-monitor",
+      "exe": "/usr/lib/gvfs-mtp-volume-monitor",
+      "cmdline": [
+        "/usr/lib/gvfs-mtp-volume-monitor"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/gvfs-mtp-volume-monitor.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.6,
+      "gpu_pct": null,
+      "started_at": 1796189057.29,
+      "steam_app_id": null
+    },
+    {
+      "pid": 7445,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "dconf-service",
+      "exe": "/usr/lib/dconf-service",
+      "cmdline": [
+        "/usr/lib/dconf-service"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/dconf.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 6.5,
+      "gpu_pct": null,
+      "started_at": 1796189057.73,
+      "steam_app_id": null
+    },
+    {
+      "pid": 10882,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "nautilus",
+      "exe": "/usr/bin/nautilus",
+      "cmdline": [
+        "/usr/bin/nautilus",
+        "--new-window"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-nautilus-79626eb2.scope",
+      "cpu_pct": 0.5,
+      "rss_mb": 176.5,
+      "gpu_pct": null,
+      "started_at": 1796189067.74,
+      "steam_app_id": null
+    },
+    {
+      "pid": 10914,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "localsearch-3",
+      "exe": "/usr/lib/localsearch-3",
+      "cmdline": [
+        "/usr/lib/localsearch-3"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/background.slice/localsearch-3.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 172.1,
+      "gpu_pct": null,
+      "started_at": 1796189070.58,
+      "steam_app_id": null
+    },
+    {
+      "pid": 12129,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "foot",
+      "exe": "/usr/bin/foot",
+      "cmdline": [
+        "foot",
+        "--working-directory=~"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+      "cpu_pct": 0.5,
+      "rss_mb": 30.7,
+      "gpu_pct": null,
+      "started_at": 1796189160.92,
+      "steam_app_id": null
+    },
+    {
+      "pid": 12152,
+      "ppid": 12129,
+      "uid": 1000,
+      "name": "bash",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/usr/bin/bash"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.0,
+      "gpu_pct": null,
+      "started_at": 1796189161.08,
+      "steam_app_id": null
+    },
+    {
+      "pid": 12503,
+      "ppid": 12152,
+      "uid": 1000,
+      "name": "claude",
+      "exe": "~/.local/share/mise/installs/claude/2.1.334/claude",
+      "cmdline": [
+        "~/.local/share/mise/installs/claude/latest/claude"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+      "cpu_pct": 1.9,
+      "rss_mb": 426.4,
+      "gpu_pct": null,
+      "started_at": 1796189167.74,
+      "steam_app_id": null
+    },
+    {
+      "pid": 19745,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "foot",
+      "exe": "/usr/bin/foot",
+      "cmdline": [
+        "foot",
+        "--working-directory=~"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-3e8d65fa.scope",
+      "cpu_pct": 0.5,
+      "rss_mb": 24.8,
+      "gpu_pct": null,
+      "started_at": 1796191658.74,
+      "steam_app_id": null
+    },
+    {
+      "pid": 19768,
+      "ppid": 19745,
+      "uid": 1000,
+      "name": "bash",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/usr/bin/bash"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-3e8d65fa.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 6.6,
+      "gpu_pct": null,
+      "started_at": 1796191658.92,
+      "steam_app_id": null
+    },
+    {
+      "pid": 26984,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "systemd-inhibit",
+      "exe": "/usr/bin/systemd-inhibit",
+      "cmdline": [
+        "systemd-inhibit",
+        "--what=sleep",
+        "--mode=delay",
+        "--who=Omarchy"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-sleep-lock.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 5.4,
+      "gpu_pct": null,
+      "started_at": 1796204939.43,
+      "steam_app_id": null
+    },
+    {
+      "pid": 26986,
+      "ppid": 26984,
+      "uid": 1000,
+      "name": "omarchy-system-",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/bin/bash",
+        "/usr/share/omarchy/bin/omarchy-system-sleep-monitor",
+        "--inhibited"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-sleep-lock.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 4.1,
+      "gpu_pct": null,
+      "started_at": 1796204939.47,
+      "steam_app_id": null
+    },
+    {
+      "pid": 26987,
+      "ppid": 26986,
+      "uid": 1000,
+      "name": "dbus-monitor",
+      "exe": "/usr/bin/dbus-monitor",
+      "cmdline": [
+        "dbus-monitor",
+        "--system",
+        "type='signal',sender='org.freedesktop.login1',int…eedesktop.login1.Manager',member='PrepareForSleep'"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/omarchy-sleep-lock.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 2.7,
+      "gpu_pct": null,
+      "started_at": 1796204939.48,
+      "steam_app_id": null
+    },
+    {
+      "pid": 26993,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "gvfsd",
+      "exe": "/usr/lib/gvfsd",
+      "cmdline": [
+        "/usr/lib/gvfsd"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/gvfs-daemon.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 12.6,
+      "gpu_pct": null,
+      "started_at": 1796204942.98,
+      "steam_app_id": null
+    },
+    {
+      "pid": 26999,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "gvfsd-fuse",
+      "exe": "/usr/lib/gvfsd-fuse",
+      "cmdline": [
+        "/usr/lib/gvfsd-fuse",
+        "/run/user/1000/gvfs",
+        "-f"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/session.slice/gvfs-daemon.service",
+      "cpu_pct": 0.0,
+      "rss_mb": 7.8,
+      "gpu_pct": null,
+      "started_at": 1796204943.03,
+      "steam_app_id": null
+    },
+    {
+      "pid": 40105,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "wl-copy",
+      "exe": "/usr/bin/wl-copy",
+      "cmdline": [
+        "wl-copy"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 1.0,
+      "gpu_pct": null,
+      "started_at": 1796208751.42,
+      "steam_app_id": null
+    },
+    {
+      "pid": 40147,
+      "ppid": 1100,
+      "uid": 1000,
+      "name": "wl-copy",
+      "exe": "/usr/bin/wl-copy",
+      "cmdline": [
+        "wl-copy",
+        "--primary"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 1.0,
+      "gpu_pct": null,
+      "started_at": 1796208751.46,
+      "steam_app_id": null
+    },
+    {
+      "pid": 40171,
+      "ppid": 1334,
+      "uid": 1000,
+      "name": "foot",
+      "exe": "/usr/bin/foot",
+      "cmdline": [
+        "foot",
+        "--working-directory=~/Projects/warden"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-9dc333a2.scope",
+      "cpu_pct": 1.0,
+      "rss_mb": 25.2,
+      "gpu_pct": null,
+      "started_at": 1796208756.74,
+      "steam_app_id": null
+    },
+    {
+      "pid": 40194,
+      "ppid": 40171,
+      "uid": 1000,
+      "name": "bash",
+      "exe": "/usr/bin/bash",
+      "cmdline": [
+        "/usr/bin/bash"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-9dc333a2.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 6.7,
+      "gpu_pct": null,
+      "started_at": 1796208756.87,
+      "steam_app_id": null
+    },
+    {
+      "pid": 40765,
+      "ppid": 40194,
+      "uid": 1000,
+      "name": "uv",
+      "exe": "~/.local/share/mise/installs/uv/0.13.9/uv-x86_64-unknown-linux-gnu/uv",
+      "cmdline": [
+        "uv",
+        "run",
+        "python",
+        "-m"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-9dc333a2.scope",
+      "cpu_pct": 0.0,
+      "rss_mb": 39.9,
+      "gpu_pct": null,
+      "started_at": 1796208870.5,
+      "steam_app_id": null
+    },
+    {
+      "pid": 40768,
+      "ppid": 40765,
+      "uid": 1000,
+      "name": "python",
+      "exe": "~/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12",
+      "cmdline": [
+        "~/Projects/warden/.venv/bin/python",
+        "-m",
+        "warden.sensors.procs",
+        "--record"
+      ],
+      "cgroup": "/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/app-Hyprland-xdg\\x2dterminal\\x2dexec-9dc333a2.scope",
+      "cpu_pct": 2.9,
+      "rss_mb": 31.3,
+      "gpu_pct": null,
+      "started_at": 1796208870.51,
+      "steam_app_id": null
+    }
+  ]
+}
