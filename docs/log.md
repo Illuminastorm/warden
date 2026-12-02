@@ -11,3 +11,8 @@ Per chunk: a `## date · chunk` heading, then three lines: built, decided, next.
 - Built: `WardenModel` base (`extra="forbid"`) under every model; `SessionState.frozen` serializes sorted; `Trigger.detail` is `dict[str, Any]`; `Verdict.ts`; `"session_start"` trigger; `SessionState` collections default to empty. §1.3 mirrors the code; 73 tests green.
 - Decided: `models.py` is frozen at git tag `models-v1`; replay keys hash canonical JSON with `sort_keys=True` (Chunk 11 note).
 - Next: Wave 1 (Chunks 1, 5, 7, 11).
+
+## 2026-12-02 · Chunk 5: Store and recording
+- Built: `store.py`: `Store(path=None)` on SQLite at `$XDG_DATA_HOME/warden/warden.db` (WAL, one locked connection per Store, schema version checked); `log_*` for sessions, snapshots, adapter events, triggers, verdicts, actions, overrides and agent traces; readers that give back equal models by session and `since`/`until`; `record_session(dir)` writes `session.json` + `snapshots.jsonl` + `events.jsonl`, and `load_recording(dir)` reads them with no database. 30 store tests, 104 in the suite.
+- Decided: each table keeps the whole record as JSON beside a few query columns (`triggers` has `kind`, `app_id`, `ts` for Checkpoint C); rows need their session logged first; adapter events are `{kind, ts, data}`; overrides and traces use store-owned models (`OverrideRecord`, `Trace`) until Chunks 13 and 14 settle them; a recording replays from the first `SessionState` logged.
+- Next: Chunk 6 logs from the daemon (through `asyncio.to_thread`) and wires `warden record` to `record_session`; Wave 2 names the event kinds for focus events and `BrowserTab`.
