@@ -16,3 +16,8 @@ Per chunk: a `## date · chunk` heading, then three lines: built, decided, next.
 - Built: `SessionState.overrides_used` defaults to 0 (test added; tag `models-v1` moved to that commit, `c6f5820`); Chunk 6 and Chunk 4 notes now say the daemon emits `session_start` after the first snapshot, whose apps count as seen.
 - Decided: runbook ground rule 1 requires `git diff --quiet models-v1 <branch> -- src/warden/models.py` before every merge; a non-zero exit means stop and ask the user.
 - Next: Wave 1, Chunks 1, 5, 7 and 11 in parallel worktrees branched from `models-v1`.
+
+## 2026-12-02 · Chunk 1: Process snapshot
+- Built: `sensors/procs.py`: `snapshot()` / `ProcSampler` (the user's processes as `ProcInfo`; primed `cpu_pct`, cgroup, `steam_app_id` from environ or `SteamLaunch AppId=`), `scrub()`, `record_fixture()` / `load_fixture()`, `format_table()`, and `python -m warden.sensors.procs [--record PATH] [--interval S]`; 94 tests, 168 in all.
+- Decided: a process is the user's only if its real and effective UID match (setuid helpers like fusermount3 are out); pids are pre-filtered by `/proc/<pid>` owner, so other users' processes are never opened (~60 ms per snapshot here); `cpu_pct` is per core, as in `top`; non-UTF-8 text becomes U+FFFD; fixtures hold `ts` + `procs`, with home as `~` and cmdlines cut to exe, 3 args and game markers, secret-looking args redacted.
+- Next: Checkpoint A records the idle, browser, terminal_app and game fixtures; Wave 2 (Chunks 2, 3) builds on them.
