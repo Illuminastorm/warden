@@ -1,4 +1,4 @@
-# Warden: handoff (2026-12-02, after Wave 2)
+# Warden: handoff (2026-12-02, after Wave 2 and Checkpoint B)
 
 Repo: `~/Projects/warden`, branch `main`, clean. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`.
 
@@ -27,25 +27,11 @@ Repo: `~/Projects/warden`, branch `main`, clean. Plan: `docs/BUILD_PLAN.md` (chu
     - `gpu.doctor()` gives the lines for `warden doctor`.
     - Chunk 4's `build()` should call `with_gpu`, then `group`.
 - The `chunk-*` branches are kept and the worktrees removed.
-
-## Waiting on the user: Checkpoint B
-1. `uv run python -m warden.sensors.groups`, with Steam and a game running, Chromium open and `foot -e btop` running. Check:
-   - Steam and the game are separate rows, and the game shows GPU% while rendering plus a `steam_app_id` marker.
-   - Chromium is one row.
-   - btop shows OWN = no.
-   - No Hyprland, quickshell or pipewire rows appear.
-2. `uv run python -m warden.adapters.hyprland`. Check:
-   - One line for each settled switch, about 1.5 s after it.
-   - Fast cycling gives a single line.
-   - An empty workspace gives `pid=-`.
-   - Title changes inside one window add nothing.
-3. Browser:
-   - `uv run python -m warden.browser --show-token`.
-   - In `chrome://extensions`, turn on Developer mode, click Load unpacked and choose `extension/`.
-   - In the extension's options, paste the token and save.
-   - Run `uv run python -m warden.browser` and switch tabs: you should see the domain, path and title, with no query string.
-   - Type `r` and press Enter: with dry-run on, it prints only the dry-run line.
-4. Optional: run a game on the dGPU (`prime-run`) to see NVIDIA per-process GPU%. That path has only been tested on hand-written pmon text.
+- **Checkpoint B: passed (confirmed by the user on 2026-12-02).**
+  - The groups printout, Hyprland focus events and browser tab events all work on the real desktop.
+  - The extension had looked broken because "not connected" showed whenever the server wasn't running. Fixed in `cbe6ab5`: the options page now polls every 2 s, asks the worker to reconnect at once and says which command must be running.
+  - The same commit stops `python -m warden.browser` from crashing when stdin is `/dev/null`.
+  - Suite: **602 passed, 3 skipped**.
 
 ## Open notes for later chunks
 - `chat()` is async and needs `prompt_version=` and `kind="judge"` or `"chat"`.
