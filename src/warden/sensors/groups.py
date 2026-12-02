@@ -22,7 +22,8 @@ scope's unit name as ``app_id``. Three corrections follow, each seen on a real m
    *itself* never follows: that is Steam starting a game in a scope of its own.
 2. *Terminals.* A scope holding a terminal emulator, or an interactive shell, is split by
    process tree: each program started from a shell is its own app (the top-most process
-   below the terminal and shells, with its descendants), keyed ``pid-<pid>-<start>``.
+   below the terminal and shells, with its descendants), keyed ``pid-<pid>`` (not
+   the start time: psutil's reading of it jitters by a second between processes).
    The terminal and its shells stay one app and keep the scope's id, so the id doesn't
    change when something is started in it. A terminal that runs a program directly
    (``foot -e btop``) goes with that program, since it is that program's window.
@@ -31,11 +32,16 @@ scope's unit name as ``app_id``. Three corrections follow, each seen on a real m
    ``steamapps/common`` (a Proton game's exe has a comm like "Main"), else
    ``steam app <id>``.
 
+**Game markers** come from ``warden.sensors.games`` (Chunk 3) and ``gpu_pct`` is the sum
+of the processes' readings, None when none is known (fill them with
+``warden.sensors.gpu.with_gpu`` first).
+
 **own_scope** is True only when the app is the only thing in exactly one scope, so
 freezing that scope freezes the app and nothing else. Apps split out of a terminal, apps
 spread over two scopes and anything in a login session's scope get False.
 
-``python -m warden.sensors.groups`` prints the apps live (or from ``--fixture PATH``).
+``python -m warden.sensors.groups`` prints the apps live, with GPU use and
+game markers (or from ``--fixture PATH``, without GPU).
 """
 
 import argparse
@@ -51,6 +57,7 @@ from pathlib import Path, PurePosixPath
 from typing import NoReturn
 
 from warden.models import App, ProcInfo
+from warden.sensors.games import detect_markers, is_game_likely
 
 APP_SCOPE = re.compile(
     r"/user\.slice/user-(?P<uid>\d+)\.slice/user@(?P=uid)\.service/app\.slice/"
@@ -275,23 +282,40 @@ def _to_app(
 ) -> App:
     members = [by_pid[pid] for pid in sorted(g.pids)]
     root = by_pid[g.root]
-    app_id = g.unit if g.keeps_unit_id else f"pid-{root.pid}-{int(root.started_at)}"
+    app_id = g.unit if g.keeps_unit_id else f"pid-{root.pid}"
     scopes = {home[pid] for pid in g.pids}
     own_scope = not legacy and len(scopes) == 1 and scope_size[g.unit] == len(g.pids)
     own_scope = own_scope and scopes == {g.unit}
     gpu = [proc.gpu_pct for proc in members if proc.gpu_pct is not None]
-    return App(
+    app = App(
         app_id=app_id,
         name=_name(root, g.pids, by_pid),
         pids=[proc.pid for proc in members],
         cpu_pct=round(sum(proc.cpu_pct for proc in members), 1),
         rss_mb=round(sum(proc.rss_mb for proc in members), 1),
         gpu_pct=round(sum(gpu), 1) if gpu else None,
-        is_game_likely=False,  # Chunk 3: warden.sensors.games
+        is_game_likely=False,
         game_markers=[],
         first_seen=min(proc.started_at for proc in members),
         own_scope=own_scope,
     )
+    markers = detect_markers(app, members + _outside(g.pids, by_pid))
+    return app.model_copy(
+        update={"game_markers": markers, "is_game_likely": is_game_likely(markers)}
+    )
+
+
+def _outside(pids: frozenset[int], by_pid: dict[int, ProcInfo]) -> list[ProcInfo]:
+    """The app's ancestors outside it, for the markers that count there."""
+    found = []
+    seen = set(pids)
+    for pid in sorted(pids):
+        parent = by_pid[pid].ppid
+        while parent in by_pid and parent not in seen:
+            seen.add(parent)
+            found.append(by_pid[parent])
+            parent = by_pid[parent].ppid
+    return found
 
 
 def _name(root: ProcInfo, pids: frozenset[int], by_pid: dict[int, ProcInfo]) -> str:
@@ -329,12 +353,15 @@ def steam_game_name(procs: Iterable[ProcInfo]) -> str | None:
 def format_apps(apps: Iterable[App]) -> str:
     """One line per app, busiest first."""
     rows = sorted(apps, key=lambda app: (-app.cpu_pct, -app.rss_mb, app.app_id))
-    lines = [f"{'CPU%':>6} {'RSS MB':>8} {'GPU%':>5} {'PIDS':>4} OWN  {'NAME':<24} APP_ID"]
+    lines = [
+        f"{'CPU%':>6} {'RSS MB':>8} {'GPU%':>5} {'PIDS':>4} OWN  {'NAME':<24} {'MARKERS':<40} APP_ID"
+    ]
     for app in rows:
         gpu = "-" if app.gpu_pct is None else f"{app.gpu_pct:.1f}"
+        markers = ",".join(app.game_markers) or "-"
         lines.append(
             f"{app.cpu_pct:>6.1f} {app.rss_mb:>8.1f} {gpu:>5} {len(app.pids):>4} "
-            f"{'yes' if app.own_scope else 'no ':<4} {_fit(app.name, 24)} {app.app_id}"
+            f"{'yes' if app.own_scope else 'no ':<4} {_fit(app.name, 24)} {_fit(markers, 40)} {app.app_id}"
         )
     return "\n".join(lines)
 
@@ -367,14 +394,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _watch(interval: float) -> NoReturn:
+    from warden.sensors.gpu import GpuSampler, with_gpu
     from warden.sensors.procs import ProcSampler
 
-    sampler = ProcSampler()
-    sampler.snapshot()
+    sampler, gpu = ProcSampler(), GpuSampler()
+    gpu.sample([proc.pid for proc in sampler.snapshot()])  # primes both baselines
     tty = sys.stdout.isatty()
     while True:
         time.sleep(interval)
-        apps = group(sampler.snapshot())
+        procs = sampler.snapshot()
+        apps = group(with_gpu(procs, gpu.sample([proc.pid for proc in procs])))
         width, _ = shutil.get_terminal_size((160, 48))
         status = f"warden · {len(apps)} apps · {time.strftime('%H:%M:%S')} · Ctrl-C quits"
         table = "\n".join(line[:width] for line in format_apps(apps).splitlines())

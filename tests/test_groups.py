@@ -180,7 +180,7 @@ def test_a_program_started_from_a_terminal_is_its_own_app_without_its_own_scope(
     assert btop.name == "btop"
     assert btop.pids == [47002, 47005]  # `foot -e btop`: the window goes with its program
     assert btop.own_scope is False
-    assert btop.app_id.startswith("pid-47005")
+    assert btop.app_id == "pid-47005"
 
 
 def test_the_terminal_keeps_the_scope_id_and_its_shell():
