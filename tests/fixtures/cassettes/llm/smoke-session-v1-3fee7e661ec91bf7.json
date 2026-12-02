@@ -1,0 +1,48 @@
+{
+  "request": {
+    "prompt_version": "smoke-session-v1",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are Warden. Look facts up with your tools instead of guessing."
+      },
+      {
+        "role": "user",
+        "content": "How many minutes are left in my focus session? Check with get_session, then reply with just the number."
+      },
+      {
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "toolu_session_01",
+            "name": "get_session"
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "content": "{\"task\": \"physics worksheet\", \"minutes_left\": 12}",
+        "tool_call_id": "toolu_session_01"
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_session",
+        "description": "Look up the running focus session: the task and how many minutes are left.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "response": {
+    "message": {
+      "role": "assistant",
+      "content": "12"
+    },
+    "model": "scripted",
+    "latency_s": 0.0
+  }
+}
