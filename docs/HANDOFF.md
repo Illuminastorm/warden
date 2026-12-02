@@ -1,42 +1,68 @@
-# Warden: handoff (2026-12-02)
+# Warden: handoff (2026-12-02, after Wave 2)
 
 Repo: `~/Projects/warden`, branch `main`, clean. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`.
 
 ## Done
-- **Wave 0, foundation:**
-  - uv project on Python 3.12, with the §1.2 layout as empty modules.
-  - Ruff and pytest are configured, and ruff skips `*.md`, because ruff 0.17 rewrites Python blocks inside docs.
-  - `config.py`: TOML at `$XDG_CONFIG_HOME/warden/config.toml`; strict, unknown keys are errors, frozen. It holds `dry_run = true`, `[escalation]` (20/60/120 s; offence counts 2/3/4; `close_games`) and `[llm]`. The docstring example is checked against the defaults by a test.
-  - `tests/conftest.py` points the XDG config, data, state and cache folders at temp dirs.
-- **`models.py` is frozen at tag `models-v1` (`c6f5820`):**
-  - `WardenModel` base with `extra="forbid"`.
-  - `SessionState.frozen` serializes as a sorted list.
-  - `Trigger.detail` is `dict[str, Any]`.
-  - `Verdict.ts` added; `"session_start"` added to the trigger kinds.
-  - `SessionState` collections and `overrides_used` default to empty or 0.
-  - BUILD_PLAN §1.3 mirrors the code, and the code wins if they ever differ.
-- **Docs:**
-  - Chunk 6 and Chunk 4 notes: the daemon emits `session_start` after the first snapshot, and apps in that snapshot count as seen.
-  - Chunk 11 note: replay keys hash canonical JSON (`sort_keys=True`).
-  - Runbook ground rule 1: before merging any branch, run `git diff --quiet models-v1 <branch> -- src/warden/models.py`; a non-zero exit means stop and ask.
-- **Wave 1, merged (`b4d7200`):** Chunks 1 (process snapshot, live table, `--record`, fixture scrubbing, fills `steam_app_id`), 5 (SQLite store, `record_session`), 7 (pure `policy.step`, 100% branch coverage) and 11 (async LLM backends: Ollama, Claude, replay, record mode). Suite: **357 passed, 3 skipped**. The `chunk-*` branches are kept and the worktrees removed.
+- **Wave 0, foundation:** uv project on Python 3.12, strict frozen TOML config (`dry_run = true`, `[escalation]`, `[llm]`, and since Wave 2 `[browser]`), and `tests/conftest.py` points the XDG folders at temp dirs.
+- **Wave 1 (`b4d7200`):** Chunks 1 (process snapshot), 5 (SQLite store), 7 (pure `policy.step`) and 11 (async LLM backends).
+- **Checkpoint A (`b7ddda9`):** the fixtures were re-recorded, because the first four were the same idle desktop taken seconds apart.
+  - `idle.json` is the plain desktop.
+  - `browser.json` is Chromium on a throwaway profile with 3 public tabs.
+  - `terminal_app.json` is `foot -e btop`.
+  - `game.json` is Geometry Dash under Proton, AppId 322170. The game's comm is `Main`.
+  - `fdinfo_game.txt` is from amdgpu: 3 fds share one client id, and the game was idle when sampled.
+  - `game_cgroup.txt` is `app-steam-app322170-…scope`.
+  - `nvidia_pmon.txt` has no process rows, because the game ran on the iGPU.
+- **Contract change (`c0f30d7`):** `SessionState.ladder: dict[str, Literal["notify","warn","freeze","close"]]` holds the highest rung sent in each open episode. `policy.step()` no longer takes `since=`. §1.3 is updated and **tag `models-v1` now points at `c0f30d7`**.
+- **Wave 2, merged at `6bbcc5d`. Suite: 601 passed, 3 skipped.**
+  - **Chunk 10 (`e70c8f8`):** an MV3 extension in `extension/` and `BrowserServer` in `browser.py`, on 127.0.0.1:8765.
+    - The token goes in a first `hello` message. It is generated into `browser-token` next to config.toml, and the user pastes it into the options page.
+    - `send_action` is transport only, so Chunk 8 must gate it on dry-run.
+  - **Chunk 9 (`ceb0d58`):** `FocusEvent(pid, title, ts)` is a dataclass in `adapters/base.py`, not in models.
+    - The Hyprland adapter waits 1.5 s with no switching, then calls hyprctl once. It reconnects with backoff and gives up quietly after 8 failures.
+    - Cancelling `anext(events())` ends the stream, so Chunk 6 must consume it in its own task.
+  - **Chunks 2 and 3 (`0bebe97`, `04ea452`):** `group()` is pure. Apps are keyed by `app-*.scope`, and terminal scopes are split by process tree into `pid-<pid>` apps with `own_scope=False`. Chromium helpers left in another scope are pulled back to their app.
+    - `is_protected()` re-reads `/proc` at call time and protects whenever in doubt.
+    - `GpuSampler` reads DRM fdinfo, counting each client once, and NVIDIA through NVML (the optional `nvidia` extra) or `nvidia-smi pmon`. It never wakes a suspended dGPU.
+    - `gpu.doctor()` gives the lines for `warden doctor`.
+    - Chunk 4's `build()` should call `with_gpu`, then `group`.
+- The `chunk-*` branches are kept and the worktrees removed.
 
-## Waiting on the user
-1. **Checkpoint A:** record real fixtures into `tests/fixtures/` (`idle`, `browser`, `terminal_app` and `game.json` via `uv run python -m warden.sensors.procs --record …`), plus the GPU captures `nvidia_pmon.txt` and/or `fdinfo_game.txt`, and `game_cgroup.txt`. Run the privacy grep, then commit. The laptop has an RTX 4050 and a Radeon 680M.
-2. **Contract change request from Chunk 7:** add `SessionState.ladder: dict[str, Literal["notify","warn","freeze","close"]] = {}`, or the smaller `last_step: float | None`, so `step()` no longer needs its `since=` workaround. Recommendation: `ladder`. If approved, change it on `main`, update §1.3 and move the tag before Wave 2.
+## Waiting on the user: Checkpoint B
+1. `uv run python -m warden.sensors.groups`, with Steam and a game running, Chromium open and `foot -e btop` running. Check:
+   - Steam and the game are separate rows, and the game shows GPU% while rendering plus a `steam_app_id` marker.
+   - Chromium is one row.
+   - btop shows OWN = no.
+   - No Hyprland, quickshell or pipewire rows appear.
+2. `uv run python -m warden.adapters.hyprland`. Check:
+   - One line for each settled switch, about 1.5 s after it.
+   - Fast cycling gives a single line.
+   - An empty workspace gives `pid=-`.
+   - Title changes inside one window add nothing.
+3. Browser:
+   - `uv run python -m warden.browser --show-token`.
+   - In `chrome://extensions`, turn on Developer mode, click Load unpacked and choose `extension/`.
+   - In the extension's options, paste the token and save.
+   - Run `uv run python -m warden.browser` and switch tabs: you should see the domain, path and title, with no query string.
+   - Type `r` and press Enter: with dry-run on, it prints only the dry-run line.
+4. Optional: run a game on the dGPU (`prime-run`) to see NVIDIA per-process GPU%. That path has only been tested on hand-written pmon text.
 
 ## Open notes for later chunks
 - `chat()` is async and needs `prompt_version=` and `kind="judge"` or `"chat"`.
-- The default LLM is Ollama `qwen3:8b`, which needs pulling. Cloud is `claude-opus-5-5` at low effort, with refusal fallbacks on (`[llm.cloud] fallbacks`).
-- Whether a judge call fits in 3 s is untested: run `WARDEN_LLM_SMOKE=ollama|cloud uv run pytest tests/test_llm.py`.
+- The default LLM is Ollama `qwen3:8b`, which needs pulling. Cloud is `claude-opus-5-5` at low effort, with refusal fallbacks on.
+- Whether a judge call fits in 3 s is untested: `WARDEN_LLM_SMOKE=ollama|cloud uv run pytest tests/test_llm.py`.
 - `--record` exists only as `make_backend(cfg, record=True)`; Chunk 6 or 16 should add the command-line flag.
 - Strikes are counted per `app_id`, and an app gets a new id each launch, so relaunching resets them. Suspend time counts as off-task time.
 - `cpu_pct` is per core, like `top`.
 - Snapshot logging grows the DB by about 10–20 MB per session; Chunk 6 should pick how often to log.
+- `redact.py` is still a stub. `browser.py` strips URLs itself, and Hyprland titles are only cleaned of control characters, so Chunk 4 owns redaction.
+- Leftover helpers in a dead terminal's scope, such as `wl-copy`, show up as small apps, on purpose: nothing is hidden by name.
 
 ## Next
-Wave 2 per the runbook: Chunk 2 then 3 in one subagent, Chunk 9 (Hyprland focus) and Chunk 10 (extension plus `browser.py`). Each goes in its own worktree from `models-v1` under `.worktrees/`, which is listed in `.git/info/exclude`. Merge with the freeze check, then stop for Checkpoint B.
+Wave 3 per the runbook, run as a sequential chain: Chunk 4, then 6, then 8, merging and testing after each. Then stop for Checkpoint C.
 
 ## Orchestrator lessons
-- Never `cd` into a worktree at the top level of a command; use subshells or `git -C`, or the harness moves the session's working directory.
-- Four parallel Opus subagents hit the 5-hour usage limit once. If that happens, resume them with SendMessage.
+- Never `cd` into a worktree at the top level of a command; use subshells or `git -C`.
+- `pkill -f <pattern>` matches the calling shell's own command line too; kill by PID instead.
+- Three parallel Opus subagents still hit the 5-hour limit once; SendMessage resumed the agent cleanly after the reset.
+- Parallel chunks all append to `docs/log.md`, so expect a trivial conflict on each merge after the first.
