@@ -4,7 +4,7 @@ A focus-keeping agent for Linux: it senses running apps at the process level, an
 
 - **Your chunk**: its spec, interface and "Done when" are in `docs/BUILD_PLAN.md` §2; §1 (layout, shared types) applies to every chunk.
 - **Running a wave**: `docs/BUILD_RUNBOOK.md`.
-- **Shared types**: `src/warden/models.py` is the contract between chunks (§1.3). Build against it as written; when your chunk needs it changed, stop and report the change you need so the user can decide.
+- **Shared types**: `src/warden/models.py` is the contract between chunks (§1.3), frozen at git tag `models-v1`. Build against it as written; when your chunk needs it changed, stop and report the change you need so the user can decide.
 - **Done check**: `uv run ruff check && uv run pytest` (format with `uv run ruff format` first).
 
 ## Rules for every agent working in this repo

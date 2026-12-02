@@ -64,10 +64,13 @@ warden/
 
 ### 1.3 Shared data types (`src/warden/models.py`) — build this first
 
-Every chunk speaks these types. Change them only deliberately.
+Every chunk speaks these types. Change them only deliberately. **Frozen after Wave 0** (git tag `models-v1`): this block mirrors `src/warden/models.py`, which is the source of truth.
 
 ```python
-class ProcInfo(BaseModel):
+class WardenModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")   # an unknown field is an error, not silently dropped
+
+class ProcInfo(WardenModel):
     pid: int; ppid: int; uid: int
     name: str; exe: str | None
     cmdline: list[str]            # raw; never sent to a model
@@ -77,7 +80,7 @@ class ProcInfo(BaseModel):
     started_at: float
     steam_app_id: int | None      # from environ / cmdline
 
-class App(BaseModel):
+class App(WardenModel):
     app_id: str                   # stable within a session: cgroup scope name or root-pid key
     name: str                     # human name, e.g. "steam", "Elden Ring", "discord"
     pids: list[int]
@@ -89,44 +92,49 @@ class App(BaseModel):
     title: str | None = None      # from focus adapter, redacted
     own_scope: bool               # True if the cgroup contains only this app (safe to freeze)
 
-class AppTable(BaseModel):
+class AppTable(WardenModel):
     ts: float
     apps: list[App]               # system services already filtered out
 
-class BrowserTab(BaseModel):
+class BrowserTab(WardenModel):
     ts: float; domain: str; path: str; title: str; tab_id: int; focused: bool
 
-class Trigger(BaseModel):
-    kind: Literal["new_app", "focus_change", "spike", "tab_change", "pass_expired", "periodic"]
-    app_id: str | None; ts: float; detail: dict = {}
+class Trigger(WardenModel):
+    kind: Literal["session_start", "new_app", "focus_change", "spike", "tab_change", "pass_expired", "periodic"]
+    app_id: str | None; ts: float; detail: dict[str, Any] = Field(default_factory=dict)
 
-class Verdict(BaseModel):
+class Verdict(WardenModel):
     app_id: str
+    ts: float                     # when it was decided
     verdict: Literal["on", "off", "unsure"]
     reason: str
     source: Literal["rule", "profile", "memory", "agent", "user"]
     scope: Literal["exact", "domain", "app"] = "app"
 
-class Action(BaseModel):
+class Action(WardenModel):
     kind: Literal["notify", "warn", "freeze", "thaw", "close", "redirect_tab", "ask_user"]
     app_id: str | None; message: str | None = None; tab_id: int | None = None
 
-class Pass(BaseModel):
+class Pass(WardenModel):
     app_id: str; until: float; reason: str
 
-class TaskProfile(BaseModel):
+class TaskProfile(WardenModel):
     task: str; minutes: int
     allowed_apps: list[str]; allowed_domains: list[str]
     keywords: list[str]; forbidden: list[str]
 
-class SessionState(BaseModel):
+class SessionState(WardenModel):
     session_id: str; task: TaskProfile; started_at: float; ends_at: float
-    verdicts: dict[str, Verdict]          # remembered per app_id / domain
-    offtask_since: dict[str, float]       # app_id -> first off-task ts
-    strikes: dict[str, int]
-    frozen: set[str]
-    passes: list[Pass]
+    verdicts: dict[str, Verdict] = Field(default_factory=dict)     # remembered per app_id / domain
+    offtask_since: dict[str, float] = Field(default_factory=dict)  # app_id -> first off-task ts
+    strikes: dict[str, int] = Field(default_factory=dict)
+    frozen: set[str] = Field(default_factory=set)
+    passes: list[Pass] = Field(default_factory=list)
     overrides_used: int; overrides_max: int = 3
+
+    @field_serializer("frozen")
+    def _sorted_frozen(self, frozen: set[str]) -> list[str]:
+        return sorted(frozen)     # identical JSON whatever PYTHONHASHSEED is
 ```
 
 ---
@@ -223,7 +231,7 @@ Format per chunk: **Goal · Build · Interface · Done when · Depends on · Not
 - **Build:** `llm/base.py` (`chat(messages, tools, schema) -> Response` with tool calls), `llm/ollama.py`, `llm/cloud.py`, `llm/replay.py` (keyed by hash of prompt + prompt_version; `--record` mode writes cassettes).
 - **Done when:** the same test passes against `replay`; a smoke test hits the real backend behind an env flag.
 - **Depends on:** §1.3.
-- **Notes:** timeouts (3 s judge, 15 s chat), one retry, then the caller gets an error and fails open. Log `prompt_version` everywhere.
+- **Notes:** timeouts (3 s judge, 15 s chat), one retry, then the caller gets an error and fails open. Log `prompt_version` everywhere. Replay keys hash canonical JSON (`json.dumps(..., sort_keys=True)`) of the prompt + `prompt_version`, so dict key order can never change a key; `SessionState.frozen` serializes as a sorted list for the same reason.
 
 ### Chunk 12 — Task profile compiler
 - **Goal:** turn "physics worksheet, 45 min" into a `TaskProfile` once per session.
