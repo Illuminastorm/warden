@@ -17,7 +17,7 @@ Read with: `docs/BUILD_PLAN.md` (the chunks) and `AGENTS.md` (the rules).
 
 ## Ground rules for the orchestrator
 
-1. `src/warden/models.py` is **frozen after Wave 0**. Subagents may not edit it. If a chunk needs a contract change, the subagent reports it and the orchestrator asks you.
+1. `src/warden/models.py` is **frozen after Wave 0**. Subagents may not edit it. If a chunk needs a contract change, the subagent reports it and the orchestrator asks you. Before merging any branch, run `git diff --quiet models-v1 <branch> -- src/warden/models.py`; non-zero exit = stop and ask me.
 2. One subagent = one chunk = one branch `chunk-<N>` in its own worktree.
 3. Subagents follow the BUILD_PLAN §4 prompt: tests first, only their chunk's files, `ruff` + `pytest` green.
 4. Merge one branch at a time into `main`, run the full suite after each merge, fix before moving on.

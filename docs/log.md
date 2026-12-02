@@ -11,3 +11,8 @@ Per chunk: a `## date · chunk` heading, then three lines: built, decided, next.
 - Built: `WardenModel` base (`extra="forbid"`) under every model; `SessionState.frozen` serializes sorted; `Trigger.detail` is `dict[str, Any]`; `Verdict.ts`; `"session_start"` trigger; `SessionState` collections default to empty. §1.3 mirrors the code; 73 tests green.
 - Decided: `models.py` is frozen at git tag `models-v1`; replay keys hash canonical JSON with `sort_keys=True` (Chunk 11 note).
 - Next: Wave 1 (Chunks 1, 5, 7, 11).
+
+## 2026-12-02 · Pre-Wave 1 fixes
+- Built: `SessionState.overrides_used` defaults to 0 (test added; tag `models-v1` moved to that commit, `c6f5820`); Chunk 6 and Chunk 4 notes now say the daemon emits `session_start` after the first snapshot, whose apps count as seen.
+- Decided: runbook ground rule 1 requires `git diff --quiet models-v1 <branch> -- src/warden/models.py` before every merge; a non-zero exit means stop and ask the user.
+- Next: Wave 1, Chunks 1, 5, 7 and 11 in parallel worktrees branched from `models-v1`.

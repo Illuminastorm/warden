@@ -175,7 +175,7 @@ Format per chunk: **Goal · Build · Interface · Done when · Depends on · Not
 - **Interface:** `build(procs, gpu, focus, now) -> AppTable`; `diff(prev, cur, state, now) -> list[Trigger]` (pure); `to_prompt(table) -> str` (top N by GPU/CPU, new/focused flagged, redacted).
 - **Done when:** fixture-pair tests produce exactly the expected triggers (new app, focus change, spike after smoothing, pass expiry, periodic every 5 min); `to_prompt` output for 300 processes is under ~40 lines.
 - **Depends on:** 3.
-- **Notes:** smooth CPU/GPU over ~5 s before calling it a spike. Redact: strip URL query/fragment, cap titles at 80 chars, drop anything that looks like a token/email.
+- **Notes:** smooth CPU/GPU over ~5 s before calling it a spike. Redact: strip URL query/fragment, cap titles at 80 chars, drop anything that looks like a token/email. `diff` never emits `session_start`; the daemon does, once, after a session's first snapshot (Chunk 6). Apps in that snapshot count as seen, so `diff` emits `new_app` only for apps that appear after it.
 
 ### Chunk 5 — Store and recording
 - **Goal:** SQLite for sessions, snapshots, triggers, verdicts, actions, overrides and agent traces.
@@ -191,6 +191,7 @@ Format per chunk: **Goal · Build · Interface · Done when · Depends on · Not
 - **Interface:** `warden start "task" 45m`, `warden stop`, `warden status [--json|--waybar]`, `warden doctor`, `warden record`.
 - **Done when:** `systemctl --user enable --now warden` runs; `warden start` / `stop` work; with no session active, the daemon senses nothing. Stopping the service thaws anything frozen (`ExecStopPost` + in-process cleanup).
 - **Depends on:** 4, 5.
+- **Notes:** On `warden start`, the daemon emits one Trigger(kind="session_start", app_id=None) after the first snapshot. Apps present in that snapshot count as seen, so the next diff does not emit new_app for them.
 
 ### Chunk 7 — Policy engine (pure)
 - **Goal:** turn verdicts + time into escalation actions.
