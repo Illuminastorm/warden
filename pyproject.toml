@@ -1,0 +1,58 @@
+[project]
+name = "warden"
+version = "0.1.0"
+description = "A focus-keeping agent for Linux."
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.29.0",
+    "psutil>=7.2.2",
+    "pydantic>=2",
+    "websockets>=17.4",
+]
+
+[project.optional-dependencies]
+nvidia = [
+    "nvidia-ml-py>=13.615.71",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+# ruff also formats Python code blocks inside Markdown; the docs keep the style they're written in.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import order
+    "UP",   # modern syntax for the target Python
+    "B",    # bugbear
+    "SIM",  # simplifications
+    "RUF",  # ruff-specific
+    "ANN",  # type hints everywhere (AGENTS.md rule 8)
+]
+ignore = [
+    "E501",    # the formatter owns line length
+    "ANN401",  # Any is sometimes the honest type
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
