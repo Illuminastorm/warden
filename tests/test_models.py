@@ -159,7 +159,6 @@ SAMPLES: dict[str, WardenModel] = {
         ),
         started_at=NOW,
         ends_at=NOW,
-        overrides_used=0,
     ),
 }
 
@@ -204,6 +203,22 @@ def test_unknown_field_is_rejected(sample: WardenModel) -> None:
         type(sample).model_validate({**sample.model_dump(), "surprise": 1})
 
 
+def test_new_session_state_starts_empty() -> None:
+    first = SessionState(session_id="a", task=PROFILE, started_at=NOW, ends_at=NOW + 60)
+    second = SessionState(session_id="b", task=PROFILE, started_at=NOW, ends_at=NOW + 60)
+    assert (first.overrides_used, first.overrides_max) == (0, 3)
+    assert (first.verdicts, first.offtask_since, first.strikes, first.frozen, first.passes) == (
+        {},
+        {},
+        {},
+        set(),
+        [],
+    )
+    first.frozen.add(GAME_SCOPE)
+    first.strikes[GAME_SCOPE] = 1
+    assert (second.frozen, second.strikes) == (set(), {})  # no container shared between states
+
+
 def test_trigger_detail_keys_must_be_strings() -> None:
     with pytest.raises(ValidationError, match="valid string"):
         Trigger(kind="periodic", app_id=None, ts=NOW, detail={1: "one"})
@@ -224,7 +239,6 @@ state = SessionState(
     frozen={
         "app-steam-1.scope", "app-discord-2.scope", "app-chromium-3.scope", "app-obs-4.scope", "pid-5"
     },
-    overrides_used=0,
 )
 print(json.dumps(list(state.frozen)))
 print(state.model_dump_json())

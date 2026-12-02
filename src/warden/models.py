@@ -116,7 +116,7 @@ class SessionState(WardenModel):
     strikes: dict[str, int] = Field(default_factory=dict)
     frozen: set[str] = Field(default_factory=set)
     passes: list[Pass] = Field(default_factory=list)
-    overrides_used: int
+    overrides_used: int = 0
     overrides_max: int = 3
 
     @field_serializer("frozen")
