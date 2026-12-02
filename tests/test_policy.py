@@ -1,7 +1,7 @@
 """policy.step: the escalation ladder, driven by a fake clock.
 
-Each case plays a script: step() runs once per tick (seconds after the session starts), with
-`since` set to the previous tick's time, the way the daemon calls it. A case lists every
+Each case plays a script: step() runs once per tick (seconds after the session starts),
+fed the state the previous tick returned, the way the daemon calls it. A case lists every
 action the whole session produced as (tick, kind, key), so an action sent twice, early, late
 or to the wrong app fails it; it also gives the strikes and frozen set the session ends with.
 Every single step is also checked against the safety invariants in `check_step`.
@@ -76,7 +76,6 @@ def play(script: Script) -> tuple[SessionState, list[tuple[float, Action]]]:
     """Run the script; with no `away` entries, presence is unknown (present=None)."""
     state = session(script.length_s)
     keys = {v.app_id for batch in script.verdicts.values() for v in batch}
-    since: float | None = None
     log: list[tuple[float, Action]] = []
     for tick in script.ticks:
         if tick in script.grants:
@@ -97,11 +96,10 @@ def play(script: Script) -> tuple[SessionState, list[tuple[float, Action]]]:
             config=script.config,
             games=script.games,
             present=present,
-            since=since,
         )
         check_step(state, after, actions, now, present)
         log += [(tick, action) for action in actions]
-        state, since = after, now
+        state = after
     return state, log
 
 
@@ -400,13 +398,26 @@ def test_offtask_since_holds_the_open_episodes_start() -> None:
     assert (state.offtask_since, state.frozen) == ({}, {CHAT})
 
 
-def test_without_since_a_restarted_daemon_repeats_nothing() -> None:
+def test_a_restarted_daemon_repeats_nothing() -> None:
     # 65 s into a counted offence: notify and warn went out before the restart.
-    state = session(verdicts={CHAT: off()}, offtask_since={CHAT: T0}, strikes={CHAT: 1})
+    state = session(
+        verdicts={CHAT: off()}, offtask_since={CHAT: T0}, strikes={CHAT: 1}, ladder={CHAT: "warn"}
+    )
     after, actions = step(state, [], [], T0 + 65)
     assert (after, actions) == (state, [])
-    _, actions = step(after, [], [], T0 + 120, since=T0 + 65)
+    after, actions = step(after, [], [], T0 + 120)
     assert [(a.kind, a.app_id) for a in actions] == [("freeze", CHAT)]
+    assert after.ladder == {CHAT: "freeze"}
+
+
+def test_ladder_holds_the_rung_sent_until_the_episode_ends() -> None:
+    state, _ = play(A({0: [off()]}, ticks=range(61)))
+    assert state.ladder == {CHAT: "warn"}
+    state, _ = play(A({0: [off()], 70: [on(at=70)]}, ticks=range(71)))
+    assert state.ladder == {}
+    # A web key records the rung its redirect stood for.
+    state, _ = play(A({0: [off(VIDEO, scope="domain")]}, ticks=range(121)))
+    assert state.ladder == {VIDEO: "freeze"}
 
 
 def test_triggers_do_not_change_the_result() -> None:
@@ -422,8 +433,8 @@ def test_triggers_do_not_change_the_result() -> None:
     triggers = [Trigger(kind=kind, app_id=CHAT, ts=T0 + 20) for kind in kinds]
     state = session(verdicts={CHAT: off()}, offtask_since={CHAT: T0})
     rejudged = [off(at=20)]
-    with_triggers = step(state, rejudged, triggers, T0 + 20, since=T0 + 19)
-    assert with_triggers == step(state, rejudged, [], T0 + 20, since=T0 + 19)
+    with_triggers = step(state, rejudged, triggers, T0 + 20)
+    assert with_triggers == step(state, rejudged, [], T0 + 20)
     assert [(a.kind, a.app_id) for a in with_triggers[1]] == [("notify", CHAT)]
     assert step(session(), [], triggers, T0) == (session(), [])
 
@@ -433,21 +444,23 @@ def test_step_never_mutates_its_input() -> None:
         verdicts={CHAT: off(), GAME: off(GAME), VIDEO: unsure(VIDEO), EDITOR: off(EDITOR)},
         offtask_since={CHAT: T0, GAME: T0 + 100},
         strikes={CHAT: 2, GAME: 1},
+        ladder={CHAT: "warn"},
         frozen={EDITOR},
         passes=[pass_for(EDITOR, until=1000)],
     )
     before = state.model_dump()
     fresh = [off(VIDEO, at=130, scope="domain"), unsure(CHAT, at=130)]
-    after, actions = step(state, fresh, [], T0 + 125, games={GAME}, since=T0 + 119)
+    after, actions = step(state, fresh, [], T0 + 125, games={GAME})
     # It did change things: GAME's grace ends on its 2nd strike, VIDEO's episode opens.
     assert [(a.kind, a.app_id) for a in actions] == [
         ("ask_user", CHAT),
         ("thaw", EDITOR),
         ("warn", GAME),
     ]
-    assert (after.offtask_since, after.strikes) == (
+    assert (after.offtask_since, after.strikes, after.ladder) == (
         {GAME: T0 + 100, VIDEO: T0 + 125},
         {CHAT: 2, GAME: 2},
+        {GAME: "warn"},
     )
     assert state.model_dump() == before
     # Nor does the result share anything mutable with the input.
@@ -456,6 +469,7 @@ def test_step_never_mutates_its_input() -> None:
     after.verdicts.clear()
     after.offtask_since.clear()
     after.strikes.clear()
+    after.ladder.clear()
     after.frozen.clear()
     after.passes[0].reason = "changed"
     after.passes.clear()

@@ -31,9 +31,11 @@ The ladder
 
     With ``close_games``, a confirmed game (``games``) is closed where another app would be
     frozen. Time alone never closes anything else. A web key gets ``redirect_tab`` where an
-    app would be frozen or closed, and never enters ``frozen``. A step sends at most one
-    escalation per key: the rung reached, if it is above the rung reached at the previous
-    step (``since``), so a late step goes straight to the highest rung due.
+    app would be frozen or closed, and never enters ``frozen``. ``SessionState.ladder``
+    holds the highest rung sent in each open episode, and is dropped when the episode ends.
+    A step sends at most one escalation per key: the rung due, if it is above the rung in
+    ``ladder``, so a late step goes straight to the highest rung due, and a daemon that
+    restarts from a saved state repeats nothing.
 
 Never punishment
     - ``"on"``: no action, ever; an app frozen under an earlier ``"off"`` is thawed.
@@ -71,12 +73,15 @@ class _Rung(IntEnum):
     CLOSE = 4
 
 
-_RUNG_KINDS: dict[_Rung, _Kind] = {
+type _Step = Literal["notify", "warn", "freeze", "close"]
+
+_RUNG_KINDS: dict[_Rung, _Step] = {
     _Rung.NOTIFY: "notify",
     _Rung.WARN: "warn",
     _Rung.FREEZE: "freeze",
     _Rung.CLOSE: "close",
 }
+_RUNGS: dict[_Step, _Rung] = {kind: rung for rung, kind in _RUNG_KINDS.items()}
 
 # The task text is the user's own; it fills a fixed template and is never a template itself.
 _MESSAGES: dict[_Kind, str] = {
@@ -98,7 +103,6 @@ def step(
     config: EscalationConfig = DEFAULT_ESCALATION,
     games: Collection[str] = frozenset(),
     present: Collection[str] | None = None,
-    since: float | None = None,
 ) -> tuple[SessionState, list[Action]]:
     """Advance every key's ladder to ``now``; return the new state and the actions due.
 
@@ -113,10 +117,6 @@ def step(
         games: keys confirmed to be games, which ``close_games`` lets the ladder close.
         present: keys present now (running apps, open tabs); a key not in it is out of sight
             and gets no action but ``thaw``. ``None``: unknown, so every key counts as present.
-        since: the ``now`` of the previous step in this session; ``None`` on the first step
-            and after a restart. A threshold is crossed when it falls in ``(since, now]``.
-            With ``None``, only episodes this step opens can cross one, so a restarted daemon
-            repeats nothing (a rung that came due while it was down is skipped).
 
     Returns:
         The new state, and the actions in key order: per key, a ``thaw`` comes before an
@@ -133,6 +133,7 @@ def step(
     excused = {p.app_id for p in state.passes if now < p.until}
     offtask = dict(state.offtask_since)
     strikes = dict(state.strikes)
+    ladder = dict(state.ladder)
     frozen = set(state.frozen)
     actions: list[Action] = []
 
@@ -152,29 +153,27 @@ def step(
 
         if not (justified and here):
             offtask.pop(key, None)  # not off-task now: any episode is over
+            ladder.pop(key, None)
             continue
-        if key in offtask:
-            lower = now if since is None else since
-        elif key in frozen:
-            continue  # held: a frozen key is not escalated again
-        else:
+        if key not in offtask:
+            if key in frozen:
+                continue  # held: a frozen key is not escalated again
             offtask[key] = float(now)  # a new episode
-            lower = None
 
         start = offtask[key]
-        grace_end = start + config.notify_after_s
-        if now < grace_end:
+        if now < start + config.notify_after_s:
             continue
-        game = key in games
-        if lower is None or lower < grace_end:
+        sent = ladder.get(key)
+        if sent is None:
             strikes[key] = strikes.get(key, 0) + 1  # the offence, counted once
             reached = _Rung.NONE
         else:
-            reached = _rung(lower - start, strikes.get(key, 0), game, config)
-        due = _rung(now - start, strikes.get(key, 0), game, config)
+            reached = _RUNGS[sent]
+        due = _rung(now - start, strikes.get(key, 0), key in games, config)
         if due <= reached:
             continue
 
+        ladder[key] = _RUNG_KINDS[due]
         web = verdict is not None and verdict.scope == "domain"
         if web and due >= _Rung.FREEZE:
             actions.append(_action("redirect_tab", key, task))
@@ -190,6 +189,7 @@ def step(
             "verdicts": remembered,
             "offtask_since": offtask,
             "strikes": strikes,
+            "ladder": ladder,
             "frozen": frozen,
         }
     )

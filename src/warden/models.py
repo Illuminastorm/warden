@@ -114,6 +114,9 @@ class SessionState(WardenModel):
     verdicts: dict[str, Verdict] = Field(default_factory=dict)  # remembered per app_id / domain
     offtask_since: dict[str, float] = Field(default_factory=dict)  # app_id -> first off-task ts
     strikes: dict[str, int] = Field(default_factory=dict)
+    ladder: dict[str, Literal["notify", "warn", "freeze", "close"]] = Field(
+        default_factory=dict
+    )  # app_id -> highest rung sent in its open off-task episode
     frozen: set[str] = Field(default_factory=set)
     passes: list[Pass] = Field(default_factory=list)
     overrides_used: int = 0
