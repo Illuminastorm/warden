@@ -36,6 +36,11 @@ written out as a file::
     effort = "low"          # low/medium/high/xhigh/max; "" leaves it to the model
     fallbacks = true        # if a safety check declines, the API retries on a model it picks
 
+    [browser]               # the extension's WebSocket server; read by warden.browser (Chunk 10)
+    port = 8765             # always bound to 127.0.0.1
+    token = ""              # shared with the extension; "" = generated into browser-token
+                            # next to this file (see warden.browser)
+
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
 (``tests/test_config.py`` checks the example against the defaults).
@@ -122,10 +127,25 @@ class LLMConfig(_Section):
     cloud: CloudConfig = Field(default_factory=CloudConfig)
 
 
+class BrowserConfig(_Section):
+    """The WebSocket server the browser extension talks to (BUILD_PLAN Chunk 10). It binds
+    to 127.0.0.1 only; the host is not configurable."""
+
+    port: int = Field(default=8765, ge=1, le=65535)
+    token: str = ""
+
+    @model_validator(mode="after")
+    def _token_long_enough(self) -> Self:
+        if self.token and len(self.token) < 16:
+            raise ValueError("token must be empty (generate one) or at least 16 characters")
+        return self
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
+    browser: BrowserConfig = Field(default_factory=BrowserConfig)
 
 
 def default_config_path() -> Path:
