@@ -16,6 +16,26 @@ written out as a file::
     close_at_strike = 4     # repeated freeze: close on the 4th offence
     close_games = true      # confirmed games may be closed without a repeated freeze
 
+    [llm]                   # the model behind the agent; read by warden.llm (Chunk 11)
+    backend = "ollama"      # "ollama" (local), "cloud" (Anthropic API) or "replay" (cassettes)
+    judge_timeout_s = 3     # per attempt, so with the retry a judge call can take ~2x this
+    chat_timeout_s = 15
+    retries = 1             # after a timeout, network error or overloaded server
+    max_tokens = 4096
+    cassette_dir = ""       # record/replay cassettes; "" = $XDG_DATA_HOME/warden/cassettes
+
+    [llm.ollama]
+    url = "http://127.0.0.1:11434"
+    model = "qwen3:8b"
+    keep_alive = "30m"      # keep the model loaded between calls
+    think = false           # thinking models answer too slowly for the judge
+
+    [llm.cloud]             # the API key comes from ANTHROPIC_API_KEY, never from this file
+    url = "https://api.anthropic.com"
+    model = "claude-opus-5-5"
+    effort = "low"          # low/medium/high/xhigh/max; "" leaves it to the model
+    fallbacks = true        # if a safety check declines, the API retries on a model it picks
+
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
 (``tests/test_config.py`` checks the example against the defaults).
@@ -25,7 +45,7 @@ import itertools
 import os
 import tomllib
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -70,9 +90,42 @@ class EscalationConfig(_Section):
         return self
 
 
+class OllamaConfig(_Section):
+    """A local model served by Ollama (BUILD_PLAN Chunk 11)."""
+
+    url: str = Field(default="http://127.0.0.1:11434", min_length=1)
+    model: str = Field(default="qwen3:8b", min_length=1)
+    keep_alive: str = "30m"
+    think: bool = False
+
+
+class CloudConfig(_Section):
+    """Claude through the Anthropic Messages API (BUILD_PLAN Chunk 11). The API key is read
+    from ``ANTHROPIC_API_KEY``, so it never sits in the config file."""
+
+    url: str = Field(default="https://api.anthropic.com", min_length=1)
+    model: str = Field(default="claude-opus-5-5", min_length=1)
+    effort: Literal["", "low", "medium", "high", "xhigh", "max"] = "low"
+    fallbacks: bool = True
+
+
+class LLMConfig(_Section):
+    """Which model backend answers, and how long a call may take (BUILD_PLAN Chunk 11)."""
+
+    backend: Literal["ollama", "cloud", "replay"] = "ollama"
+    judge_timeout_s: float = Field(default=3.0, gt=0)
+    chat_timeout_s: float = Field(default=15.0, gt=0)
+    retries: int = Field(default=1, ge=0)
+    max_tokens: int = Field(default=4096, ge=1)
+    cassette_dir: str = ""
+    ollama: OllamaConfig = Field(default_factory=OllamaConfig)
+    cloud: CloudConfig = Field(default_factory=CloudConfig)
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
+    llm: LLMConfig = Field(default_factory=LLMConfig)
 
 
 def default_config_path() -> Path:
