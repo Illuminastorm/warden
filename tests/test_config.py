@@ -64,6 +64,11 @@ def test_documented_defaults_match_the_code() -> None:
         pytest.param(
             "[escalation]\nfreeze_at_strike = 1", "freeze_at_strike", id="freeze-before-warn"
         ),
+        pytest.param("[browser]\nport = 0", "port", id="port-zero"),
+        pytest.param("[browser]\nport = 70000", "port", id="port-too-big"),
+        pytest.param('[browser]\nport = "8765"', "port", id="string-port"),
+        pytest.param('[browser]\ntoken = "short"', "token", id="short-token"),
+        pytest.param('[browser]\nhost = "0.0.0.0"', "host", id="no-host-key"),
         pytest.param("dry_run =", "Invalid", id="not-toml"),
     ],
 )
@@ -104,3 +109,18 @@ def test_load_config_reads_the_default_path(
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     write(tmp_path / "warden" / "config.toml", "dry_run = false\n")
     assert load_config().dry_run is False
+
+
+def test_browser_defaults_and_override(tmp_path: Path) -> None:
+    assert Config().browser.port == 8765
+    assert Config().browser.token == ""
+    path = write(
+        tmp_path / "config.toml",
+        """
+        [browser]
+        port = 9000
+        token = "0123456789abcdef"
+        """,
+    )
+    cfg = load_config(path)
+    assert (cfg.browser.port, cfg.browser.token) == (9000, "0123456789abcdef")

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Blocked by Warden</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #1e1e2e; color: #cdd6f4;
+           display: grid; place-items: center; min-height: 100vh; margin: 0; }
+    main { max-width: 36rem; padding: 2rem; text-align: center; }
+    h1 { font-size: 1.6rem; margin-bottom: .5rem; }
+    .task { font-size: 1.3rem; color: #a6e3a1; font-weight: 600; word-break: break-word; }
+    .from { opacity: .7; margin-top: 1.5rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>This tab is off-task</h1>
+    <p>You're working on:</p>
+    <p class="task" id="task">your task</p>
+    <p class="from" id="from" hidden>Blocked: <span id="domain"></span></p>
+  </main>
+  <script src="blocked.js"></script>
+</body>
+</html>

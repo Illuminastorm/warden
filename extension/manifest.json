@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Warden",
+  "version": "0.1.0",
+  "description": "Tells the local Warden focus agent which tab is active (domain, path and title only) and shows Warden's blocked page.",
+  "minimum_chrome_version": "116",
+  "permissions": ["tabs", "storage", "alarms"],
+  "background": { "service_worker": "background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": true }
+}
