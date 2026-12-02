@@ -432,3 +432,33 @@ def test_pages_use_no_inline_script_and_no_innerhtml() -> None:
         assert "<script>" not in html  # MV3 CSP forbids inline script
     for name in ("blocked.js", "options.js", "background.js"):
         assert "innerHTML" not in (EXT / name).read_text()  # untrusted text stays text
+
+
+def test_cli_runs_with_stdin_that_cannot_be_polled(tmp_path: Path) -> None:
+    # /dev/null can't be registered with epoll; the CLI must still serve tab events.
+    import os
+    import socket
+    import subprocess
+    import sys
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    config = tmp_path / "config.toml"
+    config.write_text(f'[browser]\nport = {port}\ntoken = "{"x" * 32}"\n')
+    with open(os.devnull) as devnull:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "warden.browser", "--config", str(config)],
+            stdin=devnull,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    try:
+        assert proc.stdout is not None
+        assert "listening on" in proc.stdout.readline()
+        with pytest.raises(subprocess.TimeoutExpired):
+            proc.wait(timeout=1)  # still serving, not crashed
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)

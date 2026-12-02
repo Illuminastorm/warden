@@ -403,13 +403,17 @@ async def _run(cfg: Config, task: str) -> None:
                 if out := await handle_command(line, server, cfg, task):
                     print(out, flush=True)
 
-        loop.add_reader(stdin, on_stdin)
+        try:
+            loop.add_reader(stdin, on_stdin)
+        except OSError:  # stdin is a regular file or /dev/null: no commands, events only
+            stdin = -1
         cmd_task = asyncio.create_task(commands())
         try:
             async for tab in server.events():
                 print(format_tab(tab), flush=True)
         finally:
-            loop.remove_reader(stdin)
+            if stdin >= 0:
+                loop.remove_reader(stdin)
             cmd_task.cancel()
 
 

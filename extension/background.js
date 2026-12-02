@@ -137,7 +137,13 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  if (msg && msg.type === "status") reply({ connected: authed });
+  if (msg && msg.type === "status") {
+    if (!authed) {
+      backoffMs = 1_000;
+      connect(); // the options page is open: retry now rather than after the backoff
+    }
+    reply({ connected: authed });
+  }
 });
 
 // A backstop: if the worker slept and lost its socket, the alarm wakes it to reconnect.
