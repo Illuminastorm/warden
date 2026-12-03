@@ -10,7 +10,8 @@ It serves the control socket (``warden.control``) and the browser extension's se
 Between sessions nothing is sensed: no snapshots, no focus adapter, and tab reports from
 the extension are dropped (the server stays up so the extension stays connected).
 
-A session starts with ``start_session`` (``warden start``): its state is logged, a focus
+A session starts with ``start_session`` (``warden start``), with the task profile the user
+accepted (``warden.agent.profile``; none gives an empty one): its state is logged, a focus
 adapter is detected afresh (so its first event is the window focused now), the sensors
 are primed so the first snapshot has real CPU and GPU readings, and that first snapshot
 gives one ``session_start`` trigger, after which its apps count as seen. It ends when its
@@ -54,6 +55,7 @@ from typing import Any, Literal, Protocol
 from warden import policy
 from warden.actuators import Host, execute, thaw_all
 from warden.adapters.base import FocusAdapter, FocusEvent, detect
+from warden.agent.profile import profile_from_request
 from warden.apptable import build, diff, focused_app, smooth, tab_trigger
 from warden.browser import BrowserServer, resolve_token
 from warden.config import Config
@@ -65,7 +67,6 @@ from warden.models import (
     BrowserTab,
     ProcInfo,
     SessionState,
-    TaskProfile,
     Trigger,
     Verdict,
 )
@@ -210,9 +211,12 @@ class Daemon:
 
     # --- sessions -------------------------------------------------------------------------
 
-    async def start_session(self, task: object, minutes: object) -> SessionState:
-        """Start a session on ``task`` for ``minutes``. Raises ``SessionError`` when one is
-        already running or the arguments are no good."""
+    async def start_session(
+        self, task: object, minutes: object, profile: object = None
+    ) -> SessionState:
+        """Start a session on ``task`` for ``minutes`` with the task ``profile``'s lists (an
+        object; None for an empty profile). Raises ``SessionError`` when one is already
+        running or the arguments are no good."""
         if self._session is not None:
             raise SessionError(
                 f'a session is already running ("{self._session.state.task.task}"); '
@@ -222,23 +226,26 @@ class Daemon:
         limit = self.config.daemon.max_minutes
         if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= limit:
             raise SessionError(f"minutes must be a whole number from 1 to {limit}")
+        try:
+            task_profile = profile_from_request(text, minutes, profile)
+        except ValueError as e:
+            raise SessionError(f"the task profile is no good: {e}") from e
         now = self._clock()
-        profile = TaskProfile(
-            task=text,
-            minutes=minutes,
-            allowed_apps=[],
-            allowed_domains=[],
-            keywords=[],
-            forbidden=[],
-        )
         state = SessionState(
             session_id=uuid.uuid4().hex,
-            task=profile,
+            task=task_profile,
             started_at=now,
             ends_at=now + minutes * 60,
         )
         await self._store("log_session", state)
-        log.info("session %s started: %d min", state.session_id, minutes)
+        log.info(
+            "session %s started: %d min, profile apps=%d domains=%d forbidden=%d",
+            state.session_id,
+            minutes,
+            len(task_profile.allowed_apps),
+            len(task_profile.allowed_domains),
+            len(task_profile.forbidden),
+        )
         self._begin(state)
         return state
 
@@ -617,7 +624,7 @@ class Daemon:
             return {"ok": True, "status": self.status()}
         if cmd == "start":
             try:
-                await self.start_session(req.get("task"), req.get("minutes"))
+                await self.start_session(req.get("task"), req.get("minutes"), req.get("profile"))
             except SessionError as e:
                 return {"ok": False, "error": str(e)}
             return {"ok": True, "status": self.status()}

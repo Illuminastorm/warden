@@ -1,7 +1,7 @@
 """The ``warden`` command line (Chunk 6).
 
     warden daemon                    run the service in the foreground (systemd runs this)
-    warden start "physics worksheet" 45m
+    warden start "physics worksheet" 45m   (or "physics worksheet, 45 min"; -y, --no-profile)
     warden stop                      end the session now (logged as an override)
     warden status [--json|--waybar]
     warden doctor                    what works on this desktop, and what doesn't
@@ -11,10 +11,16 @@
 Every command but ``daemon``, ``doctor`` and ``record`` talks to the daemon over the
 control socket (``warden.control``). ``status --waybar`` always prints one JSON line for a
 Waybar ``custom`` module (``return-type: json``), "Warden off" when the daemon is down.
+
+``start`` first compiles the task profile (Chunk 12, ``warden.agent.profile``) with the
+model in ``[llm]`` and shows it; at a terminal it then asks whether to start with it, edit
+it, or not start (``-y`` doesn't ask). If the model can't be asked, the profile is empty
+(fail open) and the user may still fill it in. ``--no-profile`` asks no model.
 """
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -24,13 +30,14 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from warden.config import Config, ConfigError, default_config_path, load_config
+from warden.config import Config, ConfigError, LLMConfig, default_config_path, load_config
 from warden.control import ControlError, NotRunning, default_socket_path, request
+from warden.models import TaskProfile
 
 _DURATION = re.compile(r"(?:(?P<h>\d+)h)?(?:(?P<m>\d+)(?:m|min)?)?")
 NOT_RUNNING = (
@@ -48,6 +55,32 @@ def parse_duration(text: str) -> int:
     if minutes <= 0:
         raise ValueError("a session lasts at least a minute")
     return minutes
+
+
+# A duration at the end of the task: "physics worksheet, 45 min", "essay for 2 hours",
+# "thesis (1h30)". A unit is required, so "read chapter 4" keeps its 4.
+_TRAILING_DURATION = re.compile(
+    r"(?P<task>.*?)[\s,;:(\[\u2013\u2014-]*(?<!\w)(?:for\s+)?"
+    r"(?P<duration>\d+\s*(?:h|hrs?|hours?)(?:\s*\d+\s*(?:m|mins?|minutes?)?)?"
+    r"|\d+\s*(?:m|mins?|minutes?))"
+    r"\s*[)\]]?\.?",
+    re.IGNORECASE,
+)
+
+
+def split_duration(text: str) -> tuple[str, int | None]:
+    """``text`` without the duration it ends with, and that duration in minutes; ``(text,
+    None)`` when it ends with none (or that's all it holds)."""
+    match = _TRAILING_DURATION.fullmatch(text.strip())
+    if not match or not match["task"].strip():
+        return text, None
+    duration = re.sub(r"\s+", "", match["duration"].lower())
+    duration = re.sub(r"hours?|hrs?", "h", duration)
+    duration = re.sub(r"minutes?|mins?", "m", duration)
+    try:
+        return match["task"].strip(), parse_duration(duration)
+    except ValueError:
+        return text, None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -73,8 +106,18 @@ def _parser() -> argparse.ArgumentParser:
     daemon.set_defaults(run=cmd_daemon)
 
     start = sub.add_parser("start", help='start a session: warden start "task" 45m')
-    start.add_argument("task", help="what you are working on")
-    start.add_argument("duration", type=_duration_arg, help="45m, 2h, 1h30m or minutes")
+    start.add_argument(
+        "task", help='what you are working on (it may end with the duration: "essay, 45 min")'
+    )
+    start.add_argument("duration", nargs="?", type=_duration_arg, help="45m, 2h, 1h30m or minutes")
+    start.add_argument(
+        "-y", "--yes", action="store_true", help="start with the compiled profile without asking"
+    )
+    start.add_argument(
+        "--no-profile",
+        action="store_true",
+        help="ask no model: start with an empty task profile (the agent judges every app)",
+    )
     start.set_defaults(run=cmd_start)
 
     stop = sub.add_parser("stop", help="end the session now")
@@ -150,7 +193,39 @@ def _ask(cmd: str, socket_path: Path, **kwargs: Any) -> dict[str, Any] | None:
 
 
 def cmd_start(args: argparse.Namespace, socket_path: Path) -> int:
-    reply = _ask("start", socket_path, task=args.task, minutes=args.duration)
+    task, minutes = args.task, args.duration
+    if minutes is None:
+        task, minutes = split_duration(task)
+        if minutes is None:
+            print(
+                'warden: how long? Give a duration: warden start "physics worksheet" 45m',
+                file=sys.stderr,
+            )
+            return 2
+    # Ask the daemon before the model: no point compiling a profile it would refuse.
+    before = _ask("status", socket_path)
+    if before is None:
+        return 1
+    running = (before.get("status") or {}).get("session")
+    if running:
+        print(
+            f'warden: a session is already running ("{running.get("task")}"); '
+            "end it with `warden stop` first",
+            file=sys.stderr,
+        )
+        return 1
+    extra: dict[str, Any] = {}
+    if not args.no_profile:
+        try:
+            profile = _profile_for(args, task, minutes)
+        except KeyboardInterrupt:
+            print("\nNot started.")
+            return 130
+        if profile is None:
+            print("Not started.")
+            return 1
+        extra["profile"] = profile.model_dump(include=set(_PROFILE_LISTS))
+    reply = _ask("start", socket_path, task=task, minutes=minutes, **extra)
     if reply is None:
         return 1
     if not reply.get("ok"):
@@ -165,6 +240,71 @@ def cmd_start(args: argparse.Namespace, socket_path: Path) -> int:
     if status.get("dry_run"):
         print("Dry run: Warden watches and logs, and acts on nothing (dry_run = true).")
     return 0
+
+
+_PROFILE_LISTS = ("allowed_apps", "allowed_domains", "keywords", "forbidden")
+
+
+def _profile_for(args: argparse.Namespace, task: str, minutes: int) -> TaskProfile | None:
+    """Compile the task profile, show it, and at a terminal let the user accept, edit or
+    decline it. None when they decline."""
+    from warden.agent.profile import format_profile, review_profile
+
+    config = load_config(args.config)
+    profile = _compile_profile(config.llm, task, minutes)
+    print(format_profile(profile))
+    if args.yes or not _can_ask():
+        return profile
+    return review_profile(profile, ask=lambda prompt: input(prompt), say=print)
+
+
+def _compile_profile(config: LLMConfig, task: str, minutes: int) -> TaskProfile:
+    """The model's profile for ``task``; an empty one (fail open) when it can't be had."""
+    from warden.agent.profile import compile_profile, empty_profile
+    from warden.llm import make_backend
+
+    print(f"Compiling a task profile ({_model_label(config)})…", flush=True)
+
+    async def run() -> TaskProfile:
+        async with make_backend(config) as llm:
+            return await compile_profile(llm, task, minutes)
+
+    try:
+        with _quiet("warden.llm"):  # its failure line would repeat the one below
+            return asyncio.run(run())
+    except Exception as e:  # an LLMError, or a bug: either way the session still starts
+        print(f"warden: couldn't compile a task profile: {e}", file=sys.stderr)
+        print("The profile is empty: the agent will judge each app as it comes up.")
+        return empty_profile(task, minutes)
+
+
+def _model_label(config: LLMConfig) -> str:
+    if config.backend == "ollama":
+        return f"ollama {config.ollama.model}"
+    if config.backend == "cloud":
+        return f"cloud {config.cloud.model}"
+    return config.backend
+
+
+@contextlib.contextmanager
+def _quiet(logger_name: str) -> Iterator[None]:
+    """Hide a logger's warnings for a while (the CLI has no log handler, so Python's last
+    resort would print them)."""
+    logger = logging.getLogger(logger_name)
+    level = logger.level
+    logger.setLevel(logging.ERROR)
+    try:
+        yield
+    finally:
+        logger.setLevel(level)
+
+
+def _can_ask() -> bool:
+    """Whether a person can answer at stdin."""
+    try:
+        return sys.stdin is not None and sys.stdin.isatty()
+    except (ValueError, OSError):
+        return False
 
 
 def cmd_stop(args: argparse.Namespace, socket_path: Path) -> int:
