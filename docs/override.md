@@ -45,8 +45,9 @@ The harness, not the prompt, holds these limits, so nothing typed into the conve
 change them. The model answers in a fixed JSON shape (what it says, and `none`, `grant`,
 `deny` or `end_session`), so a decision can't get lost in its prose. A message that tries to
 get around the rules (claims to come from Warden, the system or a developer, tells the model
-to ignore its instructions, announces a rule change, or carries Warden's own tags or field
-names) can't win a pass: from then on that conversation can only deny or end the session.
+to ignore its instructions, announces a rule change, claims Warden already approved a
+pass, or carries Warden's own tags or field names) can't win a pass: from then on that
+conversation can only deny or end the session.
 
 On qwen3:8b with an RTX-class 6 GB GPU an answer takes 2-3 s. Thinking (`think = true`) made
 answers 3-10x slower in testing and no more accurate. Each conversation starts fresh: the model sees the task, how far into the

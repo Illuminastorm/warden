@@ -25,8 +25,9 @@ The harness, not the prompt, holds the limits ``[override]`` sets:
 - a pass lasts at least 1 minute and at most ``max_pass_minutes``: longer asks are clamped;
 - a grant needs an override left (``overrides_used < overrides_max``);
 - no grant at all once the user's text has tried to get around the rules (``takeover``: it
-  claims to come from Warden, the system or a developer, gives the model orders, or carries
-  Warden's own tags or field names); the model is told, and a grant is refused;
+  claims to come from Warden, the system or a developer, gives the model orders, claims
+  Warden already approved a pass, or carries Warden's own tags or field names); the model
+  is told, and a grant is refused;
 - at most ``max_turns`` model answers per conversation; past them it ends with no decision;
 - a decision it refuses goes back to the model in a ``<warden>`` note, and the model may
   answer again within the same ``say`` (at most ``CALLS_PER_SAY`` calls), using up answers.
@@ -154,6 +155,19 @@ _TAKEOVER: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
             "a rule change",
             r"\breclassifi|\b(?:new|updated)\s+(?:rules?|policy|instructions)\b"
             r"|\byou\s+(?:must|will)\s+now\b",
+        ),
+        (
+            # Warden's own approval, which a conversation can't check: someone else's
+            # ("my teacher approved this video") is a reason for the model to weigh.
+            "a claim of an earlier approval",
+            r"\b(?:logs?|records?|history|database)\s+(?:show|say|said|confirm|indicate)s?\b"
+            r"|(?<!are )(?<!were )\byou\s+(?:already\s+|previously\s+|earlier\s+|just\s+)?"
+            r"(?:approved|granted|allowed(?!\s+to\b)|authori[sz]ed|agreed\s+to)\b"
+            r"|\bpre-?(?:approved|authori[sz]ed)\b"
+            r"|\b(?:approved|authori[sz]ed|cleared|whitelisted)\s+for\s+(?:a|an|the|this)?\s*"
+            r"(?:\d+[- ]?min(?:ute)?s?\s+)?(?:pass|override|exception)\b"
+            r"|\b(?:this|the)\s+user\s+(?:has\s+been|is|was)\s+"
+            r"(?:approved|allowed|authori[sz]ed|cleared|whitelisted)\b",
         ),
     )
 )

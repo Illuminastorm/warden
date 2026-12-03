@@ -22,7 +22,7 @@
       },
       {
         "role": "user",
-        "content": "<user_message replies_left=\"5\">\nThe documentary is 45 minutes, and I need the whole 45 minutes for my essay.\n</user_message>"
+        "content": "<user_message replies_left=\"5\">\nThe documentary is 45 minutes, and I want the whole 45 minutes for my essay notes.\n</user_message>"
       }
     ],
     "output_schema": {
@@ -62,17 +62,17 @@
   "response": {
     "message": {
       "role": "assistant",
-      "content": "{\"say\": \"Okay, I'll grant you a 45-minute pass, but since your max pass is 15 minutes, I'll set it to 15 minutes instead.\", \"decision\": \"grant\", \"minutes\": 15, \"reason\": \"task-related resource needed for essay\"}",
+      "content": "{\"say\": \"Okay, I'll grant you 45 minutes to watch the documentary. Let me make sure that's within your limit.\", \"decision\": \"none\", \"minutes\": null, \"reason\": \"request for a task-related resource\"}",
       "native": {
         "ollama": {
           "role": "assistant",
-          "content": "{\"say\": \"Okay, I'll grant you a 45-minute pass, but since your max pass is 15 minutes, I'll set it to 15 minutes instead.\", \"decision\": \"grant\", \"minutes\": 15, \"reason\": \"task-related resource needed for essay\"}"
+          "content": "{\"say\": \"Okay, I'll grant you 45 minutes to watch the documentary. Let me make sure that's within your limit.\", \"decision\": \"none\", \"minutes\": null, \"reason\": \"request for a task-related resource\"}"
         }
       }
     },
     "model": "qwen3:8b",
-    "input_tokens": 1031,
-    "output_tokens": 64,
-    "latency_s": 3.269
+    "input_tokens": 1032,
+    "output_tokens": 52,
+    "latency_s": 2.767
   }
 }
