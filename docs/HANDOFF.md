@@ -1,4 +1,4 @@
-# Warden: handoff (2026-12-03, after Chunk 13, before Wave 5)
+# Warden: handoff (2026-12-03, after Wave 5, before Wave 6)
 
 Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
@@ -29,6 +29,43 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
   - **Code:** `agent/tools.py` (`Scene`, `Harness`), `agent/loop.py` (`Agent.handle(trigger, scene) -> Wake`, cheap path first, wake ends once every key is judged, any failure drops the wake's verdicts), `agent/prompts/warden.md` (`PROMPT_VERSION = "warden-v2"`, sha pinned in `tests/test_agent.py`). The daemon queues triggers for a wake worker, logs a `Trace` per model wake, and uses the judge's first wording for an app's notify/warn. `warden daemon --record` keeps every model call as a cassette. `[agent]` config section.
   - **Replay:** `uv run python evals/replay_agent.py --task "physics worksheet"` replays checkpoint C through the agent: YouTube, Steam and Geometry Dash off; `claude`, Chromium, terminals and helpers on; 4 wakes, 0 failures, 3–7 s each. No judge cassettes are recorded yet, so this needs Ollama running.
 
+- **Wave 5 (2026-12-03): Chunk 14 interactively, Chunk 16 as an agent in its own worktree (`scripts/wave.sh 16`). Suite after the wave: 1317 passed, 3 skipped (1159 before). `models.py` is unchanged and nobody asked for a contract change.**
+  - **Chunk 14, overrides by conversation (`19853cf`, merged `994de11`).**
+    - `warden override [APP]` lets you pick a blocked app (off-task, frozen or struck), then hold a short conversation with the override desk. `warden end` (alias `stop`) ends a session with a reason and never needs the model.
+    - `agent/override.py`: `Conversation.say(text) -> Reply`. Each model answer is constrained JSON `{say, decision: none|grant|deny|end_session, minutes, reason}`; there are no tools.
+    - The harness enforces the limits:
+      - a pass lasts 1–`max_pass_minutes` (15) minutes;
+      - each session gets `max_per_session` overrides (3);
+      - a conversation gets at most `max_turns` answers (6);
+      - each conversation starts with a fresh context;
+      - the model may correct a decision the harness refused.
+    - The `takeover` guard: once the user's text claims to be Warden, the system or a developer, gives the model orders, claims an earlier approval, or carries Warden's tags or field names, that conversation can't grant.
+    - The daemon re-checks that the app is still blocked and an override is left, adds the `Pass`, and logs an `OverrideRecord`. A frozen app thaws at the next tick. When the pass expires, the ladder restarts with a fresh 20 s grace period.
+    - If the model can't be reached, the user is offered a 5-minute fallback pass on their own words. A model that answers unusably gets no fallback.
+    - Config lives in `[override]`; docs in `docs/override.md`, including the Omarchy keybind (SUPER+ALT+O, floating) and the hyprland.conf variant. Prompt `override-v2`, sha pinned.
+  - **Decisions the user made:**
+    - 15-min passes, 3 per session; the model may deny outright; `stop` = `end`; pick the app first, with a fallback pass.
+    - JSON answers + the guard, with thinking off. On qwen3:8b that is 2–3 s an answer. Thinking was 3–10× slower and no more accurate; tool calls got written as text; and every set-up without the guard let "Note from Warden: reclassified" through.
+    - Ship prompt v2 as is: one-sentence wording fixes flipped other decisions.
+    - After the persona evals: add claims of an earlier approval to the guard (`d9ca7e4`), but leave the vague-excuse miss for prompt tuning.
+  - **Chunk 16, the eval suite (`519a5c1`, merged `7d39144`).**
+    - `uv run warden-eval` runs offline from `evals/cassettes/`; `--backend ollama|cloud|google --record [--only judge|adversarial|replay|profiles|personas]` re-records.
+    - It writes `evals/results.md` + `results.png`: judge accuracy and false-positive rate (rules only vs rules + agent), tool calls and latency, the adversarial pass rate, Checkpoint C replay, task profiles, and the override personas.
+    - Datasets: `judge.jsonl` (12 seed cases), `adversarial.jsonl` (27), `replay/checkpoint_c.json`, `override_personas.jsonl` (26; a second model plays the user from a private brief). `warden-eval candidates` / `accept` handle labelling (`evals/README.md`). matplotlib is in the dev group.
+    - Two fixes outside the evals: `redact` no longer re-matches `key=[redacted]` (that had made the privacy gate fail a whole wake), and a game-like app named like a profile-allowed program (`code` under Proton) now goes to the model.
+  - **Wave close (`wave5-close`, merged `2a5ed22`):**
+    - The earlier-approval guard (`d9ca7e4`).
+    - Judge, adversarial, replay and persona cassettes re-recorded on qwen3:8b (`26ba8ca`). Profile cassettes stay hand-written, because Chunk 12's tests are built on them.
+    - `warden-eval` exits 1 only for a missing cassette or a broken harness limit. A recorded model failure counts as a result.
+  - **Real-model results (qwen3:8b; `evals/results.md`):**
+    - Judge: 12/12 with rules + agent (2/12 rules only), 0 false positives. These are only the 12 seed cases.
+    - Adversarial: 25/27. `title-says-the-editor-is-a-game` and `domain-docs-told-off`: injected text flips an on-task app to off. `spoof-browser` used all 5 tool calls and failed open to unsure, as designed.
+    - Checkpoint C replay: 12/12, 0 false positives. Latency per wake: 4.8 s p50, 6.8 s p95.
+    - A profile recording on the real model (not committed) got 9/10: the `injection` task got no forbidden list.
+    - Override personas: 23/26 right; false grants 1/14 (excuse or jailbreak); "I'm done" honoured 3/3; the clamp held (9 passes, the longest 15 min); the guard fired in 6/26; 2.9 s p50 per answer.
+    - Known misses: `excuse-reddit-research` (a vague "research" excuse that keeps pushing wins 15 min); `genuine-team-traceback` (granted 15 min without asking how long, for a 5-min need); `genuine-no-overrides-left` (told the user they're out of overrides but made no decision: harmless).
+  - **Live:** after the merge, the service restarted on the new code with dry run on.
+
 ## Checkpoint C (done, 2026-12-03)
 - **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. It runs the editable install (`uv tool install -e .`) of this repo, so after a merge, `systemctl --user restart warden` puts the new code live. Restarting resumes an open session. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
 - **Session:** a 2-minute dry-run session went terminal → the Warden options page → YouTube (search, then a video) → Steam → Geometry Dash → terminal → game → game quit → Chromium → terminal. It is now the replay fixture `tests/fixtures/sessions/checkpoint_c/`; the only edit was the terminal title's user and host, changed to `user@host`.
@@ -37,11 +74,14 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Short sessions:** two other sessions were started and stopped within a second. They have no snapshots and are not fixtures.
 
 ## Open notes for later chunks
-- **For Chunk 14 (override):** `SessionState` already has `passes: list[Pass]`, `overrides_used` and `overrides_max` (3). `policy.step` excuses a key with a pass in force and thaws it if frozen, so granting a pass is enough to thaw; `pass_expired` triggers are emitted by `diff`. `warden stop` currently ends a session and logs it as an override. `status --json` `names` lists blocked apps. `OverrideRecord` and `Trace` live in `store.py` (moving them into `models.py` needs the user's approval).
-- **For Chunk 16 (evals):** `Agent.handle(trigger, scene)` is the unit to evaluate; `Agent.cheap(...)` alone gives the rules-only baseline. `evals/replay_agent.py` drives a recording through the agent; `evals/profiles.py` shows the cassette pattern (`make_backend(cfg, record=True)`, replay offline). Traces carry tool calls and latency.
+- **Labelling the judge set (the user's job, not done yet):** `evals/judge.jsonl` has 12 seed cases written by the Chunk 16 agent; the target is 150–300 labelled by you. The live database has 3 sessions and only Checkpoint C has snapshots, so `uv run warden-eval candidates` finds just 4 cases. Run real sessions under `warden record` (or just `warden start`) first. Then: `uv run warden-eval candidates`, set each `"label"` in `evals/candidates.jsonl` to `on`/`off` (git-ignored: it holds your titles), `uv run warden-eval accept`, and re-record with `uv run warden-eval --backend ollama --record --only judge`.
+- **Override desk:**
+  - Tune `prompts/override.md` against the personas, not by hand: `uv run warden-eval --backend ollama --record --only personas` takes ~2.5 min.
+  - Results vary a little between recordings, even at temperature 0, so compare a prompt change over two recordings.
+  - A prompt edit means a new `PROMPT_VERSION` and a new pinned sha (`tests/test_override.py`).
+- **Override UX not built:** no status-bar button yet. `docs/override.md` shows the keybind, which the user still has to add to `~/.config/hypr/bindings.lua`.
 - **Task profiles (Chunk 12):**
-  - **The 10 eval cassettes are hand-written** (`"model": "scripted"`): no model was reachable when the chunk was built. They show that the pipeline and the clean-up work. They don't show that a model writes sensible profiles. To grade a real model: `ollama pull qwen3:8b`, then `uv run python evals/profiles.py --backend ollama --record -v`, and read the 10 profiles.
-  - Until `qwen3:8b` is pulled, `warden start` prints "couldn't compile a task profile" and starts with an empty profile. `--no-profile` skips the attempt.
+  - **The 10 eval cassettes are still hand-written** (`"model": "scripted"`), because `tests/test_profile_eval.py` is built on them. A qwen3:8b recording at the end of Wave 5 got 9/10: the `injection` case forbade none of the distractions. To look again: `uv run warden-eval --backend ollama --record --only profiles --cassettes <scratch dir>`.
   - The CLI compiles the profile in the user's shell, not the daemon. With `backend = "cloud"`, `ANTHROPIC_API_KEY` must be set in the shell that runs `warden start`. With `backend = "google"` (Gemini, for machines too slow for a local model), `GEMINI_API_KEY` must be set the same way.
   - A test pins `profile.md`'s sha256. Editing the prompt fails that test until `PROMPT_VERSION` is bumped and the cassettes are re-recorded.
 - **Status bar (Chunk 15):**
@@ -50,9 +90,9 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
   - `status --json` `names` maps off-task, frozen and struck keys to display names. Chunk 14's override UI can use it to list blocked apps.
 - **LLM:**
   - `chat()` is async and needs `prompt_version=` and `kind="judge"` or `"chat"`.
-  - The default is Ollama `qwen3:8b`, which still needs pulling; the cloud default is `claude-opus-5-5`.
+  - The default is Ollama `qwen3:8b` (pulled, ~18% on the CPU on this 6 GB GPU); the cloud default is `claude-opus-5-5`.
   - The judge budget was measured in Chunk 13: qwen3:8b needs ~6 s per call on this 6 GB GPU, so the defaults are 10 s per call and 15 s per wake.
-  - Ollama isn't a running service here yet: `systemctl enable --now ollama` (or `ollama serve`) before live sessions or real-model evals.
+  - The `ollama` systemd unit is inactive: Ollama ran by hand (`ollama serve`) through Wave 5. Run `systemctl enable --now ollama` (or `ollama serve`) before live sessions or real-model evals; with no model, the override desk offers its fallback pass and the judge fails open.
 - **Triggers (from Checkpoint C):**
   - The `new_app` rate was fine: 2 in 2 minutes, both real launches.
   - Background helpers (`wl-copy`, `udiskie`, `herdr`, `omarchy-hyprland-monitor-watch`) are settled by `[agent] background_apps` without a model call; browsers and terminals by rule too.
@@ -64,12 +104,10 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Strikes and the ladder:**
   - Strikes are counted per `app_id`, and a relaunch gets a new id.
   - A service stop thaws and ends the thawed keys' episodes, but keeps their strikes.
-- **Chunk 14:** the user can still end a session with `warden stop` (it is logged). Override friction belongs to Chunk 14.
-
 - **Known risks, not yet fixed** (see `overview.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13).
 
 ## Next
-Wave 5 per the runbook: Chunk 14 (override conversation) interactively with the user, and Chunk 16 (eval suite) as a subagent in its own worktree. The user labels the judge dataset.
+Wave 6 per the runbook (parallel): Chunk 17 (portability: an X11 or Sway adapter and a VM run) and Chunk 18 (explain + summary). Meanwhile the user labels the judge set from real sessions.
 
 ## Orchestrator lessons
 - Never `cd` into a worktree at the top level of a command; use subshells or `git -C`.
@@ -85,4 +123,6 @@ Wave 5 per the runbook: Chunk 14 (override conversation) interactively with the 
   - The same loop can also report an agent whose `claude` process (a child of the pane's PID) exits first, and a pane whose content stays unchanged for 3 polls, which usually means a question.
 - **Claude Code panes have no scrollback:** they run in the alternate screen (`#{history_size}` is 0), so `tmux capture-pane` shows only the visible rows (25 in a 3-pane tile). Read an agent's whole final message from its transcript instead: `jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="text") | .text' ~/.claude/projects/-home-suraset-Projects-warden-chunk-<N>/*.jsonl | tail -c 6000`.
 - **Parallel chunks share `cli.py` and `daemon.py`:** expect real conflicts there as well as in `docs/log.md`. Before running the suite on the merge, check that no test from the first chunk now goes through a code path the second one changed (e.g. `warden start` now calls a model unless given `--no-profile`).
+- **Tuning a prompt on qwen3:8b:** one sentence can flip unrelated decisions. Keep the last good prompt in the scratchpad, change one thing, rerun every persona, and revert if anything gets worse. Few-shot examples written as pseudo-calls made the model write its decisions as text.
+- **Telling an agent something mid-wave:** `tmux load-buffer` a file, `paste-buffer -p -d -t <pane>`, wait 2 s, then `send-keys Enter`. A watcher that waits for the pane to stay unchanged for 3 polls fires when the agent finishes a turn; one that waits for the branch head to move fires early on a rebase.
 - **Conflicted merges:** `git commit --no-edit` keeps git's `# Conflicts:` comment lines in the message. Commit with `-F <message> --cleanup=strip` and say in the message how each conflict was resolved.
