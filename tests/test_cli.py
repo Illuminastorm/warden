@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from warden import cli
-from warden.cli import doctor_lines, format_status, main, parse_duration, waybar
+from warden.cli import doctor_lines, main, parse_duration
 from warden.config import Config
 from warden.daemon import Daemon
 from warden.models import AppTable, SessionState, TaskProfile
@@ -76,11 +76,9 @@ def test_status_without_a_daemon(short_dir, capsys):
     assert run_cli("status", "--json", socket=sock) == 1
     assert json.loads(capsys.readouterr().out) == {"running": False}
     assert run_cli("status", "--waybar", socket=sock) == 0
-    assert json.loads(capsys.readouterr().out) == {
-        "text": "Warden off",
-        "tooltip": "The warden daemon is not running",
-        "class": "off",
-    }
+    bar = json.loads(capsys.readouterr().out)
+    assert (bar["text"], bar["class"]) == ("Warden off", ["off"])
+    assert "systemctl --user start warden" in bar["tooltip"]
 
 
 @pytest.mark.parametrize("argv", [["start", "essay", "25m"], ["stop"]])
@@ -145,8 +143,8 @@ async def test_start_status_stop(daemon, capsys):
 
     assert await cli_in_thread("status", "--waybar", socket=sock) == 0
     bar = json.loads(capsys.readouterr().out)
-    assert bar["class"] == "active"
-    assert "physics worksheet" in bar["text"]
+    assert bar["class"] == ["ontask", "dryrun"]
+    assert bar["text"] == "45 min · physics worksheet"
 
     assert await cli_in_thread("stop", socket=sock) == 0
     assert 'Stopped "physics worksheet"' in capsys.readouterr().out
@@ -154,7 +152,7 @@ async def test_start_status_stop(daemon, capsys):
     assert "No session is running" in capsys.readouterr().out
 
 
-# --- formatting -----------------------------------------------------------------------------
+# --- formatting (the rest is in test_status.py) --------------------------------------------------
 
 
 def a_status(**session_over) -> dict:
@@ -184,36 +182,6 @@ def a_status(**session_over) -> dict:
         "browser": {"listening": True, "connected": 1},
         "session": session,
     }
-
-
-def test_format_status_with_a_session():
-    text = format_status(a_status())
-    assert 'Session: "physics worksheet", 32 min left of 45 min' in text
-    assert "focused: chromium — Physics - Wikipedia" in text
-    assert "triggers so far: 14" in text
-    assert "Browser extension: connected" in text
-
-
-def test_format_status_without_a_session():
-    status = a_status()
-    status["session"] = None
-    status["browser"] = {"listening": True, "connected": 0}
-    text = format_status(status)
-    assert "No session" in text
-    assert "Browser extension: not connected" in text
-
-
-def test_waybar_states():
-    assert waybar(None)["class"] == "off"
-    idle = a_status()
-    idle["session"] = None
-    assert waybar(idle) == {"text": "", "tooltip": "Warden: no session", "class": "idle"}
-    assert waybar(a_status())["class"] == "active"
-    assert waybar(a_status())["text"] == "32 min · physics worksheet"
-    assert waybar(a_status(offtask=["app-steam-app1-2.scope"]))["class"] == "offtask"
-    long = waybar(a_status(task="a very long task name that goes on and on"))
-    assert long["text"].endswith("…")
-    assert waybar(a_status(remaining_s=5400.0))["text"].startswith("1h30")
 
 
 # --- record ---------------------------------------------------------------------------------

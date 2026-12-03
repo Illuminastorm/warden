@@ -34,6 +34,10 @@ Restarts: the session is not ended when the daemon stops, so a restarted daemon 
 the newest unfinished session that still has time left (``resume``); older or expired
 unfinished sessions are closed at their planned end.
 
+Status: ``status()`` answers ``warden status`` and the bar (``warden.status`` formats it).
+Its heartbeat is ``sensed_at``, the time of the session's last tick that sensed the
+desktop, so a session whose loop is stuck, or whose sensing keeps failing, shows as off.
+
 Fail open: a sensing error skips the tick, a store error loses that row, a focus adapter
 or browser server that fails is logged and Warden carries on without it. None of it ever
 acts against the user.
@@ -125,6 +129,8 @@ class _Session:
     pending: list[Verdict] = field(default_factory=list)  # for the next policy step
     actions: asyncio.Queue[Action] = field(default_factory=asyncio.Queue)
     triggers: int = 0
+    began_at: float = 0.0  # when this daemon took the session up (started or resumed it)
+    sensed_at: float | None = None  # the last tick that sensed the desktop: the heartbeat
     logged_at: float | None = None
     logged_key: tuple[frozenset[str], str | None] | None = None
     tasks: list[asyncio.Task[None]] = field(default_factory=list)
@@ -270,7 +276,7 @@ class Daemon:
         return live.state
 
     def _begin(self, state: SessionState) -> None:
-        session = _Session(state=state)
+        session = _Session(state=state, began_at=self._clock())
         self._session = session
         adapter = self._detect_focus()
         if adapter is not None:
@@ -338,6 +344,7 @@ class Daemon:
         if self._session is not session:
             return []  # ended while we were sensing
         raw = build(procs, readings, session.focus, now)
+        session.sensed_at = now
         cur = smooth(session.prev, raw, smoothing_s=self.config.triggers.smoothing_s)
         if session.prev is None:
             detail: dict[str, Any] = {"apps": len(raw.apps)}
@@ -634,6 +641,7 @@ class Daemon:
             "pid": os.getpid(),
             "now": now,
             "dry_run": self.config.dry_run,
+            "tick_s": self.config.daemon.tick_s,
             "focus_adapter": self._focus_name,
             "browser": {
                 "listening": browser is not None,
@@ -665,6 +673,9 @@ class Daemon:
             "strikes": dict(state.strikes),
             "overrides_used": state.overrides_used,
             "overrides_max": state.overrides_max,
+            "sensed_at": session.sensed_at,
+            "watching_since": session.began_at,
+            "names": _names(state, table),
         }
         return out
 
@@ -685,6 +696,14 @@ class Daemon:
         if last is None or now - last >= _FAILURE_LOG_EVERY_S:
             self._failures[what] = now
             log.exception(message)
+
+
+def _names(state: SessionState, table: AppTable | None) -> dict[str, str]:
+    """Display names for the keys the status lists (off-task, frozen, struck): the app's
+    name, or the key itself for a site's domain or an app out of sight."""
+    apps = {} if table is None else {app.app_id: app.name for app in table.apps}
+    keys = state.offtask_since.keys() | state.frozen | state.strikes.keys()
+    return {key: apps.get(key, key) for key in sorted(keys)}
 
 
 def _confirmed_game(app: App) -> bool:
