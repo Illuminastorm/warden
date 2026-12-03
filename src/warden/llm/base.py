@@ -29,8 +29,9 @@ import json
 import logging
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
-from typing import Any, ClassVar, Literal, Self
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, ClassVar, Literal, Protocol, Self, runtime_checkable
 
 import httpx
 from pydantic import ConfigDict, Field, model_validator
@@ -211,11 +212,45 @@ class Response(_Value):
         return self.message.tool_calls
 
 
+type ToolHandler = Callable[[str, dict[str, Any]], tuple[str, bool]]
+"""Runs one tool call by name with its arguments: (what the model reads, whether it failed)."""
+
+
+@dataclass(frozen=True)
+class AgentRun:
+    """How a whole tool-using run went, when an outside agent ran the loop."""
+
+    model: str
+    latency_s: float
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    stopped_early: bool = False  # ended as soon as ``done()`` said so, without a last turn
+
+
+@runtime_checkable
+class AgentRunner(Protocol):
+    """A backend that runs the tool loop itself (an agent such as Claude Code calling
+    Warden's tools over MCP) instead of handing each tool call back to Warden's loop. Every
+    tool call still goes through ``tool``, so the harness answers, refuses and counts it.
+
+    ``run_agent`` returns when the agent stops, or as soon as ``done()`` is true after a
+    call. It raises ``LLMError`` when there's no usable run; the caller fails open."""
+
+    async def run_agent(
+        self, request: "ChatRequest", tool: ToolHandler, done: Callable[[], bool]
+    ) -> AgentRun: ...
+
+
 class Backend(ABC):
     """One interface for every model backend (BUILD_PLAN Chunk 11)."""
 
     name: ClassVar[str]  # "ollama", "cloud", "replay", ...
     model: str  # the model asked for; Response.model says which one answered
+
+    def agent_runner(self) -> AgentRunner | None:
+        """The runner that drives a whole tool loop itself, if this backend has one; the
+        agent then gives it the wake instead of calling ``chat`` turn by turn."""
+        return None
 
     async def chat(
         self,

@@ -82,7 +82,7 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Override UX not built:** no status-bar button yet. `docs/override.md` shows the keybind, which the user still has to add to `~/.config/hypr/bindings.lua`.
 - **Task profiles (Chunk 12):**
   - **The 10 eval cassettes are still hand-written** (`"model": "scripted"`), because `tests/test_profile_eval.py` is built on them. A qwen3:8b recording at the end of Wave 5 got 9/10: the `injection` case forbade none of the distractions. To look again: `uv run warden-eval --backend ollama --record --only profiles --cassettes <scratch dir>`.
-  - The CLI compiles the profile in the user's shell, not the daemon. With `backend = "cloud"`, `ANTHROPIC_API_KEY` must be set in the shell that runs `warden start`. With `backend = "google"` (Gemini, for machines too slow for a local model), `GEMINI_API_KEY` must be set the same way.
+  - The CLI compiles the profile in the user's shell, not the daemon. With the default `backend = "claude-code"` nothing needs setting: `claude` must be on the PATH and logged in. With `backend = "cloud"`, `ANTHROPIC_API_KEY` must be set in the shell that runs `warden start`; with `backend = "google"`, `GEMINI_API_KEY` the same way.
   - A test pins `profile.md`'s sha256. Editing the prompt fails that test until `PROMPT_VERSION` is bumped and the cassettes are re-recorded.
 - **Status bar (Chunk 15):**
   - The module isn't on screen yet. This desktop's bar is omarchy-shell (no Waybar installed); the entry to add to `~/.config/omarchy/shell.json` is in `docs/waybar.md`.
@@ -90,9 +90,10 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
   - `status --json` `names` maps off-task, frozen and struck keys to display names. Chunk 14's override UI can use it to list blocked apps.
 - **LLM:**
   - `chat()` is async and needs `prompt_version=` and `kind="judge"` or `"chat"`.
-  - The default is Ollama `qwen3:8b` (pulled, ~18% on the CPU on this 6 GB GPU); the cloud default is `claude-opus-5-5`.
-  - The judge budget was measured in Chunk 13: qwen3:8b needs ~6 s per call on this 6 GB GPU, so the defaults are 10 s per call and 15 s per wake.
-  - The `ollama` systemd unit is inactive: Ollama ran by hand (`ollama serve`) through Wave 5. Run `systemctl enable --now ollama` (or `ollama serve`) before live sessions or real-model evals; with no model, the override desk offers its fallback pass and the judge fails open.
+  - **The default is `claude-code`** (`llm/claude_code.py`): Claude Haiku at low effort through `claude -p`, on the user's own Claude Code login, so no API key and no GPU (qwen3:8b ran the fans flat out during study sessions). A judge wake is one `claude -p` with `python -m warden.mcp` as its only MCP server (`warden/mcp.py`); Claude Code runs the tool loop and every call comes back over a per-wake Unix socket to the same `Harness` (`Backend.agent_runner`). Chat calls (desk, profile, persona) are one `claude -p --json-schema` each. Every run: no built-in tools, no other MCP server, no user settings/hooks/skills, Warden's system prompt, prompt on stdin, `ANTHROPIC_API_KEY` stripped. It uses the subscription's usage limit; when that runs out, wakes fail open.
+  - Ollama `qwen3:8b` stays as an option (`backend = "ollama"`, pulled, ~18% on the CPU on this 6 GB GPU). The cloud default is `claude-opus-5-5`.
+  - The judge budget was measured in Chunk 13 on qwen3:8b (~6 s per call), so the defaults are 10 s per call and 15 s per wake. A claude-code wake takes ~2.3 s (p50).
+  - The `ollama` systemd unit is inactive. Only `backend = "ollama"` needs it.
 - **Triggers (from Checkpoint C):**
   - The `new_app` rate was fine: 2 in 2 minutes, both real launches.
   - Background helpers (`wl-copy`, `udiskie`, `herdr`, `omarchy-hyprland-monitor-watch`) are settled by `[agent] background_apps` without a model call; browsers and terminals by rule too.

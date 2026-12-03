@@ -27,6 +27,7 @@ import pytest
 from warden.config import CloudConfig, ConfigError, LLMConfig, OllamaConfig, load_config
 from warden.llm import (
     Backend,
+    ClaudeCodeBackend,
     CloudBackend,
     Message,
     OllamaBackend,
@@ -181,9 +182,19 @@ async def test_scenario_against_real_backend(
         await scenario(replay)
 
 
-def test_default_backend_is_local_ollama() -> None:
+def test_default_backend_is_claude_code_on_haiku() -> None:
     llm = make_backend(LLMConfig())
+    assert isinstance(llm, ClaudeCodeBackend)
+    assert (llm.command, llm.model, llm.effort) == ("claude", "haiku", "low")
+    assert llm.agent_runner() is llm
+    assert llm.timeouts == {"judge": 10.0, "chat": 15.0}
+    assert llm.retries == 1
+
+
+def test_ollama_stays_an_option() -> None:
+    llm = make_backend(LLMConfig(backend="ollama"))
     assert isinstance(llm, OllamaBackend)
+    assert llm.agent_runner() is None
     assert (llm.url, llm.model, llm.keep_alive, llm.think) == (
         "http://127.0.0.1:11434",
         "qwen3:8b",
@@ -245,8 +256,10 @@ def test_cassette_dir_expands_home(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 def test_record_mode_wraps_the_real_backend(tmp_path: Path) -> None:
     llm = make_backend(LLMConfig(cassette_dir=str(tmp_path)), record=True)
     assert isinstance(llm, RecordingBackend)
-    assert isinstance(llm.inner, OllamaBackend)
+    assert isinstance(llm.inner, ClaudeCodeBackend)
     assert llm.cassette_dir == tmp_path
+    # A wake Claude Code drives itself has no turns of Warden's to record: it runs live.
+    assert llm.agent_runner() is llm.inner
 
 
 def test_record_mode_needs_a_real_backend() -> None:

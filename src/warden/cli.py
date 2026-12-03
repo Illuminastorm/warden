@@ -815,6 +815,17 @@ def doctor_lines(
         if config is None:
             return []
         llm = config.llm
+        if llm.backend == "claude-code":
+            found = which(llm.claude_code.command)
+            if found is None:
+                return [
+                    f"model: claude-code: {llm.claude_code.command!r} not found: install Claude "
+                    "Code, or set [llm.claude_code] command to its full path"
+                ]
+            return [
+                f"model: claude-code {llm.claude_code.model} (effort {llm.claude_code.effort or 'default'}) "
+                f"via {found}, on your Claude Code login (not contacted)"
+            ]
         if llm.backend == "ollama":
             return [f"model: ollama {llm.ollama.model} at {llm.ollama.url} (not contacted)"]
         if llm.backend == "cloud":

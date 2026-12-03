@@ -17,10 +17,12 @@ through ``Backend.chat`` (see ``warden.llm.base`` for what every call gets)::
         except LLMError:
             ...  # fail open: log it, take no action against the user
 
-Backends: ``ollama`` (local, the default), ``cloud`` (Claude through the Anthropic API),
-``google`` (Gemini through the Gemini API, for machines too slow for a local model) and
-``replay`` (cassettes only, no network). ``make_backend(config, record=True)`` is record mode:
-the real backend answers, and each answer is also written as a cassette.
+Backends: ``claude-code`` (the default: Claude through ``claude -p`` on the user's own Claude
+Code login, no API key; a wake runs the tool loop in Claude Code over MCP, see
+``Backend.agent_runner``), ``ollama`` (a local model), ``cloud`` (Claude through the Anthropic
+API), ``google`` (Gemini through the Gemini API) and ``replay`` (cassettes only, no network).
+``make_backend(config, record=True)`` is record mode: the real backend answers, and each
+answer is also written as a cassette.
 """
 
 from pathlib import Path
@@ -28,6 +30,8 @@ from typing import Any
 
 from warden.config import LLMConfig
 from warden.llm.base import (
+    AgentRun,
+    AgentRunner,
     Backend,
     BaseBackend,
     CallKind,
@@ -42,7 +46,9 @@ from warden.llm.base import (
     StopReason,
     Tool,
     ToolCall,
+    ToolHandler,
 )
+from warden.llm.claude_code import ClaudeCodeBackend
 from warden.llm.cloud import CloudBackend
 from warden.llm.google import GoogleBackend
 from warden.llm.ollama import OllamaBackend
@@ -55,11 +61,14 @@ from warden.llm.replay import (
 )
 
 __all__ = [
+    "AgentRun",
+    "AgentRunner",
     "Backend",
     "BaseBackend",
     "CallKind",
     "CassetteMissing",
     "ChatRequest",
+    "ClaudeCodeBackend",
     "CloudBackend",
     "GoogleBackend",
     "LLMError",
@@ -76,6 +85,7 @@ __all__ = [
     "StopReason",
     "Tool",
     "ToolCall",
+    "ToolHandler",
     "make_backend",
 ]
 
@@ -94,11 +104,19 @@ def make_backend(config: LLMConfig, *, record: bool = False) -> Backend:
     if config.backend == "replay":
         if record:
             raise ValueError(
-                "record mode needs a real backend: [llm] backend = ollama, cloud or google"
+                "record mode needs a real backend: [llm] backend = claude-code, ollama, cloud "
+                "or google"
             )
         return ReplayBackend(cassette_dir, **settings)
     backend: Backend
-    if config.backend == "ollama":
+    if config.backend == "claude-code":
+        backend = ClaudeCodeBackend(
+            model=config.claude_code.model,
+            command=config.claude_code.command,
+            effort=config.claude_code.effort,
+            **settings,
+        )
+    elif config.backend == "ollama":
         backend = OllamaBackend(
             model=config.ollama.model,
             url=config.ollama.url,

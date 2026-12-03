@@ -1,6 +1,7 @@
 """``warden-eval``: run the evals and write the results; make and accept judge cases (Chunk 16).
 
     uv run warden-eval                               # offline, from evals/cassettes
+    uv run warden-eval --backend claude-code         # live, on your Claude Code login (no cassettes)
     uv run warden-eval --backend ollama --record     # ask the local model, keep its answers
     uv run warden-eval --backend cloud --record      # Claude (ANTHROPIC_API_KEY)
     uv run warden-eval --backend google --record     # Gemini (GEMINI_API_KEY)
@@ -22,7 +23,9 @@ asks the real backend and writes its answers there; delete a dataset's directory
 drop answers no case asks for any more. The model and harness settings come from the usual
 config file (``--config``); the override desk's from ``desk_llm_config``, as the daemon's.
 The reference backend can't write task profiles or play a user, so with it those two
-datasets replay from their cassettes.
+datasets replay from their cassettes. With ``claude-code`` a judge wake runs inside Claude
+Code, which leaves no turns of Warden's to record: those wakes always run live, and
+``--record`` keeps only the profile and persona calls.
 
 Exit status: 0 when every model wake got an answer, 1 when some didn't (in replay: a
 cassette is missing, because a case or a prompt changed: re-record) or a persona
@@ -54,7 +57,7 @@ from warden.llm import Backend, RecordingBackend, make_backend
 from warden.store import default_db_path, load_recording
 
 DATASETS = ("judge", "adversarial", "replay", "profiles", "personas")
-BACKENDS = ("replay", "reference", "ollama", "cloud", "google")
+BACKENDS = ("replay", "reference", "claude-code", "ollama", "cloud", "google")
 COMMANDS = ("run", "candidates", "accept")
 
 
@@ -132,8 +135,8 @@ def _parser() -> argparse.ArgumentParser:
 def _run(args: argparse.Namespace, config: Config) -> int:
     if args.record and args.backend == "replay":
         print(
-            "warden-eval: --record needs a backend that answers: ollama, cloud, google or "
-            "reference",
+            "warden-eval: --record needs a backend that answers: claude-code, ollama, cloud, "
+            "google or reference",
             file=sys.stderr,
         )
         return 2

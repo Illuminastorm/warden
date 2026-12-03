@@ -45,9 +45,10 @@ from warden.agent.profile import match_app, match_domain
 from warden.agent.tools import TOOLS, Harness, Scene, data, is_shell
 from warden.apptable import to_prompt
 from warden.config import AgentConfig
-from warden.llm import Backend, Message
+from warden.llm import AgentRunner, Backend, ChatRequest, Message, ToolCall
+from warden.llm.base import check_private
 from warden.models import App, Trigger, Verdict
-from warden.redact import redact
+from warden.redact import redact, scrub
 from warden.store import ToolCallRecord, Trace
 
 log = logging.getLogger("warden.agent")
@@ -219,24 +220,13 @@ class Agent:
         conversation = self.messages(trigger, scene, judge)
         started = self._clock()
         error: str | None = None
+        runner = self.llm.agent_runner()
         try:
             async with asyncio.timeout(self.config.wake_timeout_s):
-                while True:
-                    answer = await self.llm.chat(
-                        conversation, TOOLS, prompt_version=PROMPT_VERSION, kind="judge"
-                    )
-                    conversation.append(answer.message)
-                    if not answer.tool_calls:
-                        break
-                    for call in answer.tool_calls:
-                        content, is_error = harness.run(call)
-                        conversation.append(Message.tool_result(call, content, is_error=is_error))
-                    if all(k in harness.verdicts for k in judge):
-                        break  # every key judged: no need for another turn
-                    if harness.exhausted:
-                        if any(k not in harness.verdicts for k in judge):
-                            error = f"used all {harness.max_calls} tool calls"
-                        break
+                if runner is not None:  # an outside agent runs the loop (Claude Code)
+                    error = await self._run_agent(runner, harness, conversation, judge)
+                else:
+                    error = await self._chat_loop(harness, conversation, judge)
         except TimeoutError:
             error = f"no verdict within {self.config.wake_timeout_s:g} s"
         except Exception as e:  # any failure: fail open
@@ -256,6 +246,63 @@ class Agent:
             error=error,
         )
         return harness, trace
+
+    async def _chat_loop(
+        self, harness: Harness, conversation: list[Message], judge: list[str]
+    ) -> str | None:
+        """Ask the model turn by turn, running its tool calls; why it stopped early, or None."""
+        assert self.llm is not None
+        while True:
+            answer = await self.llm.chat(
+                conversation, TOOLS, prompt_version=PROMPT_VERSION, kind="judge"
+            )
+            conversation.append(answer.message)
+            if not answer.tool_calls:
+                return None
+            for call in answer.tool_calls:
+                content, is_error = harness.run(call)
+                conversation.append(Message.tool_result(call, content, is_error=is_error))
+            if all(k in harness.verdicts for k in judge):
+                return None  # every key judged: no need for another turn
+            if harness.exhausted:
+                if any(k not in harness.verdicts for k in judge):
+                    return f"used all {harness.max_calls} tool calls"
+                return None
+
+    async def _run_agent(
+        self, runner: AgentRunner, harness: Harness, conversation: list[Message], judge: list[str]
+    ) -> str | None:
+        """Give the wake to an agent that runs the tool loop itself; each call still goes
+        through the harness. Why the wake stopped early, or None."""
+        request = ChatRequest(prompt_version=PROMPT_VERSION, messages=conversation, tools=TOOLS)
+        check_private(request)
+        leaked: list[str] = []
+
+        def tool(name: str, arguments: dict[str, object]) -> tuple[str, bool]:
+            call = ToolCall(id=f"call-{len(harness.calls) + 1}", name=name, arguments=arguments)
+            content, is_error = harness.run(call)
+            if scrub(content) != content:
+                # What the chat loop's check_private would have refused to send.
+                leaked.append(name)
+                return "refused: Warden stopped this check", True
+            return content, is_error
+
+        def done() -> bool:
+            # Stop the agent as soon as it has nothing left to add: every key judged, and
+            # each one judged off worded too (its nudge usually comes a call after the verdict).
+            if leaked or harness.exhausted:
+                return True
+            if any(k not in harness.verdicts for k in judge):
+                return False
+            offs = [k for k in judge if harness.verdicts[k].verdict == "off"]
+            return all(k in harness.messages for k in offs)
+
+        await runner.run_agent(request, tool, done)
+        if leaked:
+            return f"a {leaked[0]} result held private detail; not sent"
+        if harness.exhausted and any(k not in harness.verdicts for k in judge):
+            return f"used all {harness.max_calls} tool calls"
+        return None
 
 
 def _game_like(app: App) -> bool:

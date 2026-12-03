@@ -121,7 +121,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="evals/profiles.py", description="Are the compiled task profiles sensible?"
     )
     parser.add_argument(
-        "--backend", choices=["replay", "ollama", "cloud", "google"], default="replay"
+        "--backend",
+        choices=["replay", "claude-code", "ollama", "cloud", "google"],
+        default="replay",
     )
     parser.add_argument(
         "--record",
