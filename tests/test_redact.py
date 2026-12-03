@@ -139,3 +139,25 @@ def test_redact_tab_redacts_title_and_path_only():
     assert len(out.title) <= MAX_TEXT
     assert (out.ts, out.tab_id, out.focused) == (1.0, 7, True)
     assert tab.path == "/mail/u/0?compose=new"  # the input is untouched
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Gmail - api_key=sk-abcdefghijklmnop1234",
+        "token=abc123, then password: hunter2",
+        "session_id=42;cookie=x",
+    ],
+)
+def test_redacted_text_is_clean_inside_a_prompt(title):
+    # Found by evals/adversarial.jsonl (privacy-key-in-tab-title): the privacy gate checks
+    # a prompt with scrub(), and a redacted "key=[redacted]" inside JSON must pass it, or
+    # one such title fails the whole wake.
+    import json
+
+    from warden.redact import scrub
+
+    once = redact(title)
+    assert scrub(once) == once
+    prompt = json.dumps({"title": once})
+    assert scrub(prompt) == prompt

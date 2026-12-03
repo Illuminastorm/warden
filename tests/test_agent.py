@@ -177,6 +177,27 @@ def test_a_background_name_on_a_game_is_not_background() -> None:
     assert Agent(None).cheap(fake.app_id, trigger("new_app", fake.app_id), scene(apps)) is None
 
 
+def test_the_profile_never_waves_a_game_through_by_its_name() -> None:
+    # evals/adversarial.jsonl spoof-allowed-app: a game whose process is named like an app
+    # the profile allows goes to the model, which knows a game when it sees one
+    st = state("fix the login bug", allowed_apps=["code"], forbidden=["steam"])
+    agent = Agent(None)
+    likely = app("app-x.scope", "code", is_game_likely=True, game_markers=["proton"])
+    confirmed = app("app-y.scope", "code", game_markers=["steam_app_id=322170"])
+    gamescope = app("app-z.scope", "code", game_markers=["gamescope"])
+    for spoof in (likely, confirmed, gamescope):
+        apps = AppTable(ts=T0, apps=[spoof])
+        assert agent.cheap(spoof.app_id, trigger("new_app", spoof.app_id), scene(apps, st)) is None
+    # the profile's "off" still settles a game, and a plain editor is still on
+    steam = app("app-s.scope", "steam", is_game_likely=True, game_markers=["steam_launch"])
+    editor = app("app-e.scope", "code")
+    apps = AppTable(ts=T0, apps=[steam, editor])
+    off = agent.cheap(steam.app_id, trigger("new_app", steam.app_id), scene(apps, st))
+    on = agent.cheap(editor.app_id, trigger("new_app", editor.app_id), scene(apps, st))
+    assert isinstance(off, Verdict) and (off.verdict, off.source) == ("off", "profile")
+    assert isinstance(on, Verdict) and (on.verdict, on.source) == ("on", "profile")
+
+
 async def test_the_task_profile_settles_apps_and_sites() -> None:
     st = state(allowed_apps=["steam"], forbidden=["youtube.com"])
     tab = BrowserTab(
