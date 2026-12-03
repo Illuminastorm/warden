@@ -39,7 +39,7 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Task profiles (Chunk 12):**
   - **The 10 eval cassettes are hand-written** (`"model": "scripted"`): no model was reachable when the chunk was built. They show that the pipeline and the clean-up work. They don't show that a model writes sensible profiles. To grade a real model: `ollama pull qwen3:8b`, then `uv run python evals/profiles.py --backend ollama --record -v`, and read the 10 profiles.
   - Until `qwen3:8b` is pulled, `warden start` prints "couldn't compile a task profile" and starts with an empty profile. `--no-profile` skips the attempt.
-  - The CLI compiles the profile in the user's shell, not the daemon. With `backend = "cloud"`, `ANTHROPIC_API_KEY` must be set in the shell that runs `warden start`.
+  - The CLI compiles the profile in the user's shell, not the daemon. With `backend = "cloud"`, `ANTHROPIC_API_KEY` must be set in the shell that runs `warden start`. With `backend = "google"` (Gemini, for machines too slow for a local model), `GEMINI_API_KEY` must be set the same way.
   - A test pins `profile.md`'s sha256. Editing the prompt fails that test until `PROMPT_VERSION` is bumped and the cassettes are re-recorded.
 - **Status bar (Chunk 15):**
   - The module isn't on screen yet. This desktop's bar is omarchy-shell (no Waybar installed); the entry to add to `~/.config/omarchy/shell.json` is in `docs/waybar.md`.

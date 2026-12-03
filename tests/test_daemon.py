@@ -587,6 +587,23 @@ async def test_live_mode_freezes_and_thaws_on_stop(store, short_dir):
     assert not r.host.ledger.exists() or json.loads(r.host.ledger.read_text())["entries"] == []
 
 
+async def test_a_refused_freeze_does_not_leave_the_app_marked_frozen(store, short_dir):
+    r = Rig(store, short_dir)
+    r.daemon.config = Config(dry_run=False)
+    r.host.protected = lambda target: True  # every freeze is refused
+    state = await r.daemon.start_session("t", 45)
+    await r.tick()
+    await r.daemon.add_verdict(verdict(STEAM, ts=r.clock.now))
+    await run_for(r, 130)
+    assert [a[0] for a in done(r, state.session_id)].count("freeze") == 1  # not retried
+    assert ("freeze", STEAM) not in r.host.verbs()
+    record = store.session(state.session_id)
+    assert record is not None
+    assert record.state.frozen == set()
+    assert record.state.ladder[STEAM] == "freeze"
+    await r.daemon.shutdown()
+
+
 async def test_stopping_the_daemon_thaws_and_resets_the_ladder(store, short_dir):
     r = Rig(store, short_dir)
     r.daemon.config = Config(dry_run=False)

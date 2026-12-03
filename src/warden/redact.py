@@ -78,6 +78,13 @@ def redact(text: str | None, limit: int = MAX_TEXT) -> str | None:
     return _cap(_scrub(flat), limit)
 
 
+def scrub(text: str) -> str:
+    """``text`` with URLs stripped and secrets replaced, as ``redact`` does, but with its
+    line breaks and length kept: for whole prompts, and for checking that one is clean
+    (``scrub(text) == text``)."""
+    return _scrub(text)
+
+
 def redact_path(path: str, limit: int = MAX_PATH) -> str:
     """A URL path without query string or fragment, each secret-looking segment replaced
     by ``[redacted]``, capped at ``limit`` characters."""

@@ -18,6 +18,8 @@ What every call gets, whatever the backend:
 - Then an ``LLMError`` reaches the caller, who fails open (AGENTS.md rule 7). An answer that
   can't be acted on (a refusal, a tool call cut off by ``max_tokens``, schema output that
   isn't JSON) is an ``LLMOutputError``.
+- Before anything is sent, every user and tool turn is checked for a URL query, an e-mail
+  address or a secret (``check_private``); one that has any raises ``LLMPrivacyError``.
 - One log line on the ``warden.llm`` logger with the call's ``prompt_version``.
 """
 
@@ -34,6 +36,7 @@ import httpx
 from pydantic import ConfigDict, Field, model_validator
 
 from warden.models import WardenModel
+from warden.redact import scrub
 
 log = logging.getLogger("warden.llm")
 
@@ -61,6 +64,25 @@ class LLMUnavailable(LLMError):
 
 class LLMOutputError(LLMError):
     """The model answered, but the answer can't be acted on."""
+
+
+class LLMPrivacyError(LLMError):
+    """A request would have sent private detail (a URL query or fragment, an e-mail address,
+    a secret) to a model, so it was not sent (AGENTS.md rule 6). A bug in whoever built the
+    prompt: everything from the desktop must pass through ``warden.redact`` first."""
+
+
+def check_private(request: "ChatRequest") -> None:
+    """Raise ``LLMPrivacyError`` if a user or tool turn of ``request`` holds anything
+    ``warden.redact.scrub`` would remove. The system prompt is Warden's own text and
+    assistant turns are the model's, so only the turns that carry desktop data are checked.
+    The error names the turn, never its text."""
+    for i, message in enumerate(request.messages):
+        if message.role in ("user", "tool") and scrub(message.content) != message.content:
+            raise LLMPrivacyError(
+                f"message {i} ({message.role}) holds a URL query, an e-mail address or a "
+                f"secret; not sent (prompt_version={request.prompt_version})"
+            )
 
 
 class _Value(WardenModel):
@@ -212,6 +234,7 @@ class Backend(ABC):
             tools=list(tools),
             output_schema=None if schema is None else dict(schema),
         )
+        check_private(request)
         return await self.complete(request, kind=kind)
 
     @abstractmethod

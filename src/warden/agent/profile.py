@@ -48,6 +48,7 @@ from typing import Any, Literal
 
 from warden.llm import Backend, LLMOutputError, Message
 from warden.models import TaskProfile
+from warden.redact import scrub
 
 log = logging.getLogger(__name__)
 
@@ -92,8 +93,9 @@ def one_line(text: str) -> str:
 
 
 def task_block(task: str) -> str:
-    """The user's turn: the task, escaped, inside ``<task>`` delimiters."""
-    return f"<task>\n{html.escape(one_line(task), quote=False)}\n</task>"
+    """The user's turn: the task, scrubbed of URL queries and secrets, escaped, inside
+    ``<task>`` delimiters."""
+    return f"<task>\n{html.escape(scrub(one_line(task)), quote=False)}\n</task>"
 
 
 def messages(task: str) -> list[Message]:

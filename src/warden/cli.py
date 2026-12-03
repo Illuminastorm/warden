@@ -287,6 +287,8 @@ def _model_label(config: LLMConfig) -> str:
         return f"ollama {config.ollama.model}"
     if config.backend == "cloud":
         return f"cloud {config.cloud.model}"
+    if config.backend == "google":
+        return f"google {config.google.model}"
     return config.backend
 
 
@@ -500,6 +502,11 @@ def doctor_lines(
         if llm.backend == "cloud":
             key = "set" if os.environ.get("ANTHROPIC_API_KEY") else "MISSING"
             return [f"model: cloud {llm.cloud.model} (ANTHROPIC_API_KEY {key})"]
+        if llm.backend == "google":
+            from warden.llm.google import api_key
+
+            key = "set" if api_key() else "MISSING"
+            return [f"model: google {llm.google.model} (GEMINI_API_KEY {key})"]
         return ["model: replay (cassettes only)"]
 
     check("model", model_check)

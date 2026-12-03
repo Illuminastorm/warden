@@ -14,6 +14,7 @@ from warden.llm.base import (
     ChatRequest,
     LLMError,
     LLMOutputError,
+    LLMPrivacyError,
     LLMTimeout,
     LLMUnavailable,
     Message,
@@ -206,6 +207,47 @@ def test_key_changes_with_anything_the_model_sees() -> None:
 
 
 # --- the call discipline ---
+
+
+@pytest.mark.parametrize(
+    "leak",
+    [
+        "https://mail.example.com/inbox?thread=42",
+        "https://example.com/page#section-private",
+        "write to jane.doe@example.com",
+        "api_key=abc123",
+        "sk-abcdefghijklmnopqrstuvwxyz",
+    ],
+)
+async def test_private_detail_in_a_user_turn_is_never_sent(leak) -> None:
+    fake = Fake(answer("ok"))
+    with pytest.raises(LLMPrivacyError) as caught:
+        await fake.chat([Message.user(f"<app>{leak}</app>")], prompt_version="v1", kind="judge")
+    assert fake.requests == []  # nothing reached the backend
+    assert leak not in str(caught.value)  # the error names the turn, not its text
+    assert isinstance(caught.value, LLMError)  # callers that fail open on LLMError still do
+
+
+async def test_private_detail_in_a_tool_result_is_never_sent() -> None:
+    fake = Fake(answer("ok"))
+    turns = [
+        *USER,
+        Message(role="assistant", tool_calls=[CALL]),
+        Message.tool_result(CALL, "title: Inbox (3) - jane.doe@example.com"),
+    ]
+    with pytest.raises(LLMPrivacyError):
+        await fake.chat(turns, prompt_version="v1", kind="judge")
+    assert fake.requests == []
+
+
+async def test_clean_turns_and_warden_own_system_prompt_pass() -> None:
+    fake = Fake(answer("ok"))
+    turns = [
+        Message.system("See https://warden.example/docs?v=2 for the rules."),  # Warden's text
+        Message.user("<app>firefox — https://en.wikipedia.org/wiki/Entropy</app>"),
+    ]
+    await fake.chat(turns, prompt_version="v1", kind="judge")
+    assert len(fake.requests) == 1
 
 
 async def test_chat_sends_one_request_with_everything_in_it() -> None:
