@@ -128,6 +128,12 @@ async def test_a_regular_file_in_the_way_is_not_deleted(short_dir):
     assert path.read_text() == "mine"
 
 
+async def test_an_unusable_path_is_a_control_error(short_dir):
+    long = short_dir / ("x" * 120) / "warden.sock"  # past the ~108-byte AF_UNIX limit
+    with pytest.raises(ControlError, match="can't listen"):
+        await ControlServer(long, echo).start()
+
+
 async def test_another_users_connection_is_refused(short_dir):
     srv = ControlServer(short_dir / "warden.sock", echo, uid=os.getuid() + 1)
     await srv.start()

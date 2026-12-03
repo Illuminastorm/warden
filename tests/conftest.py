@@ -15,3 +15,15 @@ def _private_xdg_dirs(
         home = root / var.removeprefix("XDG_").lower()
         home.mkdir()
         monkeypatch.setenv(var, str(home))
+
+
+@pytest.fixture(autouse=True)
+def _private_freeze_ledger(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Warden's freeze ledger lives in the real XDG_RUNTIME_DIR, which tests keep (see
+    above). Point it at a temp file, so no test can read, or thaw, a real daemon's freezes."""
+    import warden.actuators
+
+    ledger = tmp_path_factory.mktemp("ledger") / "frozen.json"
+    monkeypatch.setattr(warden.actuators, "default_ledger_path", lambda: ledger)
