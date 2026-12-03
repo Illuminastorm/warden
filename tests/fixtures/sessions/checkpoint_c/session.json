@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "session": {
+    "session_id": "010afcdda1984f4db70146bc1aefc83c",
+    "task": {
+      "task": "test session",
+      "minutes": 10,
+      "allowed_apps": [],
+      "allowed_domains": [],
+      "keywords": [],
+      "forbidden": []
+    },
+    "started_at": 1796263413.802049,
+    "ends_at": 1796264013.802049,
+    "verdicts": {},
+    "offtask_since": {},
+    "strikes": {},
+    "ladder": {},
+    "frozen": [],
+    "passes": [],
+    "overrides_used": 0,
+    "overrides_max": 3
+  },
+  "ended_at": 1796263533.115384
+}
