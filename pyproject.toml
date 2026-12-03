@@ -10,6 +10,9 @@ dependencies = [
     "websockets>=17.4",
 ]
 
+[project.scripts]
+warden = "warden.cli:main"
+
 [project.optional-dependencies]
 nvidia = [
     "nvidia-ml-py>=13.615.71",

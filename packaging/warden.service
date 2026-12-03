@@ -1,0 +1,25 @@
+# Warden, the focus-keeping agent, as a systemd user service.
+#
+# Install from the repo:
+#   uv tool install -e .                                     # puts `warden` in ~/.local/bin
+#   systemctl --user link "$PWD/packaging/warden.service"    # or copy it to ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now warden
+# Logs: journalctl --user -u warden -f
+
+[Unit]
+Description=Warden focus keeper
+# Started with the graphical session, so the user manager has its environment
+# (WAYLAND_DISPLAY, HYPRLAND_INSTANCE_SIGNATURE, the session bus) for focus and notifications.
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/warden daemon
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

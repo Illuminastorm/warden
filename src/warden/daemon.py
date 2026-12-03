@@ -1,1 +1,522 @@
-"""Asyncio main loop: sense, build, diff, dispatch (Chunk 6)."""
+"""Asyncio main loop: sense, build, diff, dispatch (Chunk 6).
+
+``Daemon(config, store).run()`` is what ``warden daemon`` (the systemd user service) runs.
+It serves the control socket (``warden.control``) and the browser extension's server
+(``warden.browser``), and while a session is running it ticks every ``[daemon] tick_s``:
+
+    sense (procs + GPU) → apptable.build → smooth → diff → dispatch
+
+Between sessions nothing is sensed: no snapshots, no focus adapter, and tab reports from
+the extension are dropped (the server stays up so the extension stays connected).
+
+A session starts with ``start_session`` (``warden start``): its state is logged, a focus
+adapter is detected afresh (so its first event is the window focused now), the sensors
+are primed so the first snapshot has real CPU and GPU readings, and that first snapshot
+gives one ``session_start`` trigger, after which its apps count as seen. It ends when its
+time is up or with ``stop_session`` (``warden stop``), which is logged as an
+``end_session`` override when it comes before the planned end.
+
+Dispatch, for now, logs each trigger: the policy and actuators (Chunk 8) and the agent
+(Chunk 13) hook in at ``_dispatch``.
+
+Logging: each focus event (title redacted) and tab report (``redact_tab``) is logged as an
+adapter event, each trigger as a trigger, and the *raw* app table as a snapshot whenever
+the set of apps or the focused app changes or a trigger fires, and otherwise at most every
+``[daemon] snapshot_every_s``. A replay rebuilds the smoothed tables from these.
+
+Restarts: the session is not ended when the daemon stops, so a restarted daemon picks up
+the newest unfinished session that still has time left (``resume``); older or expired
+unfinished sessions are closed at their planned end.
+
+Fail open: a sensing error skips the tick, a store error loses that row, a focus adapter
+or browser server that fails is logged and Warden carries on without it. None of it ever
+acts against the user.
+"""
+
+import asyncio
+import contextlib
+import logging
+import os
+import re
+import time
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal, Protocol
+
+from warden.adapters.base import FocusAdapter, FocusEvent, detect
+from warden.apptable import build, diff, focused_app, smooth, tab_trigger
+from warden.browser import BrowserServer, resolve_token
+from warden.config import Config
+from warden.control import ControlServer, default_socket_path
+from warden.models import AppTable, BrowserTab, ProcInfo, SessionState, TaskProfile, Trigger
+from warden.redact import redact, redact_tab
+from warden.store import Store
+
+log = logging.getLogger(__name__)
+
+MAX_TASK = 200  # characters in a task
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+_FAILURE_LOG_EVERY_S = 60.0  # a failure that repeats every tick is logged this often
+
+type Sense = Callable[[], tuple[list[ProcInfo], dict[int, float | None]]]
+
+
+class TabSource(Protocol):
+    """What the daemon reads from the browser extension's server (``BrowserServer``)."""
+
+    latest: BrowserTab | None
+
+    @property
+    def connected(self) -> int: ...
+
+    def events(self) -> AsyncIterator[BrowserTab]: ...
+
+
+class SessionError(Exception):
+    """A session command that can't be carried out; the message says why, for the user."""
+
+
+def live_sense() -> Sense:
+    """Sense this machine: one ``ProcSampler`` and one ``GpuSampler``, kept between calls
+    so CPU and GPU use cover the time since the previous call."""
+    from warden.sensors.gpu import GpuSampler
+    from warden.sensors.procs import ProcSampler
+
+    procs, gpu = ProcSampler(), GpuSampler()
+
+    def sense() -> tuple[list[ProcInfo], dict[int, float | None]]:
+        snapshot = procs.snapshot()
+        return snapshot, gpu.sample([proc.pid for proc in snapshot])
+
+    return sense
+
+
+@dataclass
+class _Session:
+    state: SessionState
+    focus: FocusEvent | None = None
+    adapter: str | None = None  # the focus adapter's name, None without one
+    prev: AppTable | None = None  # the last smoothed table
+    table: AppTable | None = None  # the last raw table
+    last_tab: BrowserTab | None = None  # the last tab reported while focused
+    triggers: int = 0
+    logged_at: float | None = None
+    logged_key: tuple[frozenset[str], str | None] | None = None
+    tasks: list[asyncio.Task[None]] = field(default_factory=list)
+
+
+class Daemon:
+    """Warden's background service; see the module docstring.
+
+    The keyword arguments let tests stand in for the machine: the control socket's path,
+    how to sense (default ``live_sense()``), how to find a focus adapter, the browser
+    server (``"auto"``: start one from the config; None: none), the clock and sleep, and
+    ``autotick=False`` to drive ``tick()`` by hand.
+    """
+
+    def __init__(
+        self,
+        config: Config,
+        store: Store,
+        *,
+        socket_path: Path | None = None,
+        sense: Sense | None = None,
+        focus_detect: Callable[[], FocusAdapter | None] = detect,
+        browser: TabSource | Literal["auto"] | None = "auto",
+        clock: Callable[[], float] = time.time,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        autotick: bool = True,
+    ) -> None:
+        self.config = config
+        self.store = store
+        self.socket_path = default_socket_path() if socket_path is None else Path(socket_path)
+        self._sense = sense
+        self._focus_detect = focus_detect
+        self._browser_arg = browser
+        self._browser: TabSource | None = None if browser == "auto" else browser
+        self._owned_browser: BrowserServer | None = None
+        self._clock = clock
+        self._sleep = sleep
+        self._autotick = autotick
+        self._session: _Session | None = None
+        self._stopping = asyncio.Event()
+        self._browser_task: asyncio.Task[None] | None = None
+        self._failures: dict[str, float] = {}  # what failed → when it was last logged
+        self._focus_name: str | None = None  # the focus adapter this daemon's desktop has
+
+    # --- running --------------------------------------------------------------------------
+
+    async def run(self, *, ready: asyncio.Event | None = None) -> None:
+        """Serve until ``stop()``. Raises ``ControlError`` if another daemon is running."""
+        server = ControlServer(self.socket_path, self.handle)
+        await server.start()
+        try:
+            adapter = self._detect_focus()
+            self._focus_name = None if adapter is None else adapter.name
+            await self._open_browser()
+            await self.resume()
+            log.info(
+                "warden daemon ready on %s (dry_run=%s)", self.socket_path, self.config.dry_run
+            )
+            if ready is not None:
+                ready.set()
+            await self._stopping.wait()
+        finally:
+            await self.shutdown()
+            await server.close()
+            await self._close_browser()
+
+    def stop(self) -> None:
+        """Ask ``run()`` to return (from a signal handler, say)."""
+        self._stopping.set()
+
+    async def shutdown(self) -> None:
+        """Stop sensing without ending the session, so a restart can resume it."""
+        session, self._session = self._session, None
+        if session is not None:
+            await _cancel(session.tasks)
+            log.info("daemon stopping; session %s left to resume", session.state.session_id)
+
+    # --- sessions -------------------------------------------------------------------------
+
+    async def start_session(self, task: object, minutes: object) -> SessionState:
+        """Start a session on ``task`` for ``minutes``. Raises ``SessionError`` when one is
+        already running or the arguments are no good."""
+        if self._session is not None:
+            raise SessionError(
+                f'a session is already running ("{self._session.state.task.task}"); '
+                "end it with `warden stop` first"
+            )
+        text = _clean_task(task)
+        limit = self.config.daemon.max_minutes
+        if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= limit:
+            raise SessionError(f"minutes must be a whole number from 1 to {limit}")
+        now = self._clock()
+        profile = TaskProfile(
+            task=text,
+            minutes=minutes,
+            allowed_apps=[],
+            allowed_domains=[],
+            keywords=[],
+            forbidden=[],
+        )
+        state = SessionState(
+            session_id=uuid.uuid4().hex,
+            task=profile,
+            started_at=now,
+            ends_at=now + minutes * 60,
+        )
+        await self._store("log_session", state)
+        log.info("session %s started: %d min", state.session_id, minutes)
+        self._begin(state)
+        return state
+
+    async def stop_session(self, reason: str = "warden stop") -> SessionState | None:
+        """End the running session now; None if there is none."""
+        session = self._session
+        if session is None:
+            return None
+        await self._end(session, ts=self._clock(), reason=reason, by_user=True)
+        return session.state
+
+    async def resume(self) -> SessionState | None:
+        """Pick up the newest unfinished session that still has time left; close the other
+        unfinished ones at their planned end. Returns the resumed session's state."""
+        if self._session is not None:
+            return None
+        now = self._clock()
+        records = await self._store("sessions") or []
+        unfinished = [r for r in records if r.ended_at is None]
+        live = next((r for r in reversed(unfinished) if r.state.ends_at > now), None)
+        for record in unfinished:
+            if record is not live:
+                ends = min(record.state.ends_at, now)
+                await self._store("end_session", record.state.session_id, ts=ends)
+        if live is None:
+            return None
+        log.info("resuming session %s", live.state.session_id)
+        self._begin(live.state)
+        return live.state
+
+    def _begin(self, state: SessionState) -> None:
+        session = _Session(state=state)
+        self._session = session
+        adapter = self._detect_focus()
+        if adapter is not None:
+            session.adapter = adapter.name
+            session.tasks.append(asyncio.create_task(self._focus_loop(session, adapter)))
+        latest = self._browser.latest if self._browser is not None else None
+        if latest is not None and latest.focused:
+            session.last_tab = redact_tab(latest)
+        if self._autotick:
+            session.tasks.append(asyncio.create_task(self._session_loop(session)))
+
+    async def _end(self, session: _Session, *, ts: float, reason: str, by_user: bool) -> None:
+        if self._session is not session:
+            return
+        self._session = None
+        current = asyncio.current_task()
+        await _cancel([t for t in session.tasks if t is not current])
+        state = session.state
+        await self._store("end_session", state.session_id, ts=ts)
+        if by_user and ts < state.ends_at:
+            await self._store(
+                "log_override",
+                state.session_id,
+                ts=ts,
+                app_id=None,
+                action="end_session",
+                minutes=None,
+                reason=reason,
+            )
+        log.info("session %s ended: %s", state.session_id, reason)
+
+    # --- one tick ---------------------------------------------------------------------------
+
+    async def _session_loop(self, session: _Session) -> None:
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(self._sense_or_live)  # primes the CPU and GPU baselines
+        while self._session is session:
+            await self._sleep(self.config.daemon.tick_s)
+            if self._session is not session:
+                return
+            try:
+                await self.tick()
+            except Exception:
+                self._failed("tick", "a tick failed; skipping it")
+
+    async def tick(self) -> list[Trigger]:
+        """Sense once and dispatch what changed; the triggers. Ends the session when its
+        time is up. Does nothing between sessions."""
+        session = self._session
+        if session is None:
+            return []
+        now = self._clock()
+        if now >= session.state.ends_at:
+            await self._end(session, ts=session.state.ends_at, reason="time up", by_user=False)
+            return []
+        try:
+            procs, readings = await asyncio.to_thread(self._sense_or_live)
+        except Exception:
+            self._failed("sense", "sensing failed; skipping this tick")
+            return []
+        if self._session is not session:
+            return []  # ended while we were sensing
+        raw = build(procs, readings, session.focus, now)
+        cur = smooth(session.prev, raw, smoothing_s=self.config.triggers.smoothing_s)
+        if session.prev is None:
+            detail: dict[str, Any] = {"apps": len(raw.apps)}
+            triggers = [Trigger(kind="session_start", app_id=None, ts=now, detail=detail)]
+        else:
+            triggers = diff(session.prev, cur, session.state, now, config=self.config.triggers)
+        session.prev, session.table = cur, raw
+        await self._log_snapshot(session, raw, now, force=bool(triggers))
+        await self._dispatch(session, triggers)
+        return triggers
+
+    def _sense_or_live(self) -> tuple[list[ProcInfo], dict[int, float | None]]:
+        if self._sense is None:
+            self._sense = live_sense()
+        return self._sense()
+
+    async def _log_snapshot(
+        self, session: _Session, raw: AppTable, now: float, *, force: bool
+    ) -> None:
+        focused = focused_app(raw)
+        key = (
+            frozenset(app.app_id for app in raw.apps),
+            None if focused is None else focused.app_id,
+        )
+        due = (
+            force
+            or session.logged_at is None
+            or key != session.logged_key
+            or now - session.logged_at >= self.config.daemon.snapshot_every_s
+        )
+        if due:
+            session.logged_at, session.logged_key = now, key
+            await self._store("log_snapshot", session.state.session_id, raw)
+
+    async def _dispatch(self, session: _Session, triggers: list[Trigger]) -> None:
+        """Hand a tick's triggers on. For now they are logged; Chunks 8 and 13 hook in here."""
+        for trigger in triggers:
+            session.triggers += 1
+            await self._store("log_trigger", session.state.session_id, trigger)
+
+    # --- focus and tabs ---------------------------------------------------------------------
+
+    def _detect_focus(self) -> FocusAdapter | None:
+        try:
+            return self._focus_detect()
+        except Exception:
+            log.exception("focus adapter detection failed; carrying on without focus")
+            return None
+
+    async def _focus_loop(self, session: _Session, adapter: FocusAdapter) -> None:
+        try:
+            async for event in adapter.events():
+                if self._session is not session:
+                    return
+                await self.on_focus(event)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("focus adapter %s failed; carrying on without focus", adapter.name)
+
+    async def on_focus(self, event: FocusEvent) -> None:
+        """A focus event: used by the next tick's table, and logged (title redacted)."""
+        session = self._session
+        if session is None:
+            return
+        session.focus = event
+        data = {"pid": event.pid, "title": redact(event.title)}
+        await self._store("log_event", session.state.session_id, "focus", data, ts=event.ts)
+
+    async def on_tab(self, tab: BrowserTab) -> None:
+        """A tab report from the extension: dropped between sessions; otherwise logged
+        (redacted), and a ``tab_change`` trigger when the user moved to another site."""
+        session = self._session
+        if session is None:
+            return
+        tab = redact_tab(tab)
+        await self._store("log_event", session.state.session_id, "browser_tab", tab, ts=tab.ts)
+        if not tab.focused:
+            return
+        trigger = tab_trigger(session.last_tab, tab)
+        session.last_tab = tab
+        if trigger is not None:
+            await self._dispatch(session, [trigger])
+
+    async def _open_browser(self) -> None:
+        if self._browser_arg == "auto":
+            try:
+                token = resolve_token(self.config.browser)
+                server = BrowserServer(token, port=self.config.browser.port)
+                await server.start()
+            except (OSError, ValueError) as e:
+                log.warning("browser extension server not started (%s); tabs unknown", e)
+            else:
+                self._owned_browser = server
+                self._browser = server
+        if self._browser is not None:
+            self._browser_task = asyncio.create_task(self._browser_loop(self._browser))
+
+    async def _close_browser(self) -> None:
+        if self._browser_task is not None:
+            await _cancel([self._browser_task])
+            self._browser_task = None
+        if self._owned_browser is not None:
+            await self._owned_browser.close()
+            self._owned_browser = None
+            self._browser = None
+
+    async def _browser_loop(self, browser: TabSource) -> None:
+        try:
+            async for tab in browser.events():
+                try:
+                    await self.on_tab(tab)
+                except Exception:
+                    self._failed("tab", "a browser tab report failed; skipping it")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("browser extension server failed; carrying on without tabs")
+
+    # --- the control socket -----------------------------------------------------------------
+
+    async def handle(self, req: dict[str, Any]) -> dict[str, Any]:
+        """Answer one control request (see ``warden.control``)."""
+        cmd = req.get("cmd")
+        if cmd == "ping":
+            return {"ok": True, "pid": os.getpid()}
+        if cmd == "status":
+            return {"ok": True, "status": self.status()}
+        if cmd == "start":
+            try:
+                await self.start_session(req.get("task"), req.get("minutes"))
+            except SessionError as e:
+                return {"ok": False, "error": str(e)}
+            return {"ok": True, "status": self.status()}
+        if cmd == "stop":
+            ended = await self.stop_session()
+            return {"ok": True, "stopped": ended is not None, "status": self.status()}
+        return {"ok": False, "error": f"unknown command {str(cmd)[:40]!r}"}
+
+    def status(self) -> dict[str, Any]:
+        """What ``warden status`` shows, as JSON."""
+        now = self._clock()
+        browser = self._browser
+        out: dict[str, Any] = {
+            "pid": os.getpid(),
+            "now": now,
+            "dry_run": self.config.dry_run,
+            "focus_adapter": self._focus_name,
+            "browser": {
+                "listening": browser is not None,
+                "connected": browser.connected if browser is not None else 0,
+            },
+            "session": None,
+        }
+        session = self._session
+        if session is None:
+            return out
+        state = session.state
+        table = session.table
+        focused = focused_app(table) if table is not None else None
+        out["session"] = {
+            "id": state.session_id,
+            "task": state.task.task,
+            "minutes": state.task.minutes,
+            "started_at": state.started_at,
+            "ends_at": state.ends_at,
+            "remaining_s": max(0.0, state.ends_at - now),
+            "focus_adapter": session.adapter,
+            "apps": None if table is None else len(table.apps),
+            "focused": None
+            if focused is None
+            else {"app_id": focused.app_id, "name": focused.name, "title": focused.title},
+            "triggers": session.triggers,
+            "offtask": sorted(state.offtask_since),
+            "frozen": sorted(state.frozen),
+            "strikes": dict(state.strikes),
+            "overrides_used": state.overrides_used,
+            "overrides_max": state.overrides_max,
+        }
+        return out
+
+    # --- plumbing -----------------------------------------------------------------------------
+
+    async def _store(self, method: str, *args: Any, **kwargs: Any) -> Any:
+        """Call a ``Store`` method in a worker thread; a failure is logged and gives None."""
+        try:
+            return await asyncio.to_thread(getattr(self.store, method), *args, **kwargs)
+        except Exception:
+            self._failed(f"store.{method}", f"store.{method} failed; that row is lost")
+            return None
+
+    def _failed(self, what: str, message: str) -> None:
+        """Log a failure, with its traceback, at most every minute per kind."""
+        now = time.monotonic()
+        last = self._failures.get(what)
+        if last is None or now - last >= _FAILURE_LOG_EVERY_S:
+            self._failures[what] = now
+            log.exception(message)
+
+
+def _clean_task(task: object) -> str:
+    if not isinstance(task, str):
+        raise SessionError("the task must be text")
+    text = " ".join(_CONTROL_CHARS.sub(" ", task).split())
+    if not text:
+        raise SessionError("the task is empty: say what you're working on")
+    if len(text) > MAX_TASK:
+        raise SessionError(f"the task is too long ({len(text)} characters; at most {MAX_TASK})")
+    return text
+
+
+async def _cancel(tasks: list[asyncio.Task[None]]) -> None:
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)

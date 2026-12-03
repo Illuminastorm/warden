@@ -47,6 +47,11 @@ written out as a file::
     spike_gpu_pct = 40      # ...or smoothed GPU use rises to this
     periodic_s = 300        # a periodic check this often during a session
 
+    [daemon]                # the background service; read by warden.daemon (Chunk 6)
+    tick_s = 2              # how often a running session senses (nothing is sensed between sessions)
+    snapshot_every_s = 10   # an unchanged app table is logged at most this often
+    max_minutes = 480       # the longest session `warden start` accepts
+
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
 (``tests/test_config.py`` checks the example against the defaults).
@@ -157,12 +162,21 @@ class TriggersConfig(_Section):
     periodic_s: float = Field(default=300.0, gt=0)
 
 
+class DaemonConfig(_Section):
+    """The background service (BUILD_PLAN Chunk 6)."""
+
+    tick_s: float = Field(default=2.0, gt=0)
+    snapshot_every_s: float = Field(default=10.0, ge=0)
+    max_minutes: int = Field(default=480, ge=1)
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     browser: BrowserConfig = Field(default_factory=BrowserConfig)
     triggers: TriggersConfig = Field(default_factory=TriggersConfig)
+    daemon: DaemonConfig = Field(default_factory=DaemonConfig)
 
 
 def default_config_path() -> Path:
