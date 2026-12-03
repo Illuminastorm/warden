@@ -121,7 +121,9 @@ async def cli_in_thread(*argv: str, socket: Path) -> int:
 
 async def test_start_status_stop(daemon, capsys):
     sock = daemon.socket_path
-    assert await cli_in_thread("start", "physics worksheet", "45m", socket=sock) == 0
+    assert (
+        await cli_in_thread("start", "physics worksheet", "45m", "--no-profile", socket=sock) == 0
+    )
     out = capsys.readouterr().out
     assert 'Started "physics worksheet" for 45 min' in out
     assert "Dry run" in out
