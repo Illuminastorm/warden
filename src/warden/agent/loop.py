@@ -50,7 +50,7 @@ from warden.store import ToolCallRecord, Trace
 
 log = logging.getLogger("warden.agent")
 
-PROMPT_VERSION = "warden-v1"
+PROMPT_VERSION = "warden-v2"
 _GPU_BACKGROUND_MAX = 5.0  # a "background helper" using more GPU than this isn't one
 _COMM_LEN = 15  # the kernel keeps this much of a process name
 _RESETTABLE = frozenset({"agent", "rule"})  # verdict sources a spike may re-judge

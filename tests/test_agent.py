@@ -376,10 +376,10 @@ def test_the_prompt_is_pinned_to_its_version() -> None:
     assert text == system_prompt()
     digest = hashlib.sha256(text.encode()).hexdigest()
     # Edited the prompt? Bump PROMPT_VERSION in loop.py, then update this digest.
-    assert (PROMPT_VERSION, digest) == ("warden-v1", PINNED)
+    assert (PROMPT_VERSION, digest) == ("warden-v2", PINNED)
 
 
-PINNED = "9ae11b695b6bedf2b544e336e92cfe1f5ced8a78fe6d7fa41665f5f93d1ddd54"
+PINNED = "e75f0717d98459f92d70c6ec07609d5cfaae70ded203e1a29445b15936467797"
 
 
 async def test_verdicts_made_before_a_failure_are_dropped() -> None:
