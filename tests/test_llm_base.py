@@ -258,7 +258,7 @@ async def test_chat_sends_one_request_with_everything_in_it() -> None:
     ]
 
 
-@pytest.mark.parametrize(("kind", "seconds"), [("judge", 3.0), ("chat", 15.0)])
+@pytest.mark.parametrize(("kind", "seconds"), [("judge", 10.0), ("chat", 15.0)])
 async def test_each_kind_of_call_gets_its_timeout(kind, seconds) -> None:
     fake = Fake(answer("ok"))
     await fake.chat(USER, prompt_version="v1", kind=kind)

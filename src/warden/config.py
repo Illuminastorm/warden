@@ -20,7 +20,7 @@ written out as a file::
     backend = "ollama"      # "ollama" (local), "cloud" (Anthropic API), "google" (Gemini API)
                             # or "replay" (cassettes); pick an API on machines too slow for a
                             # local model
-    judge_timeout_s = 3     # per attempt, so with the retry a judge call can take ~2x this
+    judge_timeout_s = 10    # per attempt; qwen3:8b needs ~6 s on a 6 GB GPU ([agent] wake_timeout_s caps a wake)
     chat_timeout_s = 15
     retries = 1             # after a timeout, network error or overloaded server
     max_tokens = 4096
@@ -63,6 +63,14 @@ written out as a file::
     kill_after_s = 10       # close sends SIGTERM and waits this long for the app to quit...
     allow_kill = false      # ...then SIGKILLs what is left, only if this is true
     ask_timeout_s = 60      # how long an ask_user notification waits for an answer
+
+    [agent]                 # the judge's harness; read by warden.agent.loop (Chunk 13)
+    max_tool_calls = 5      # per wake; past it the wake stops
+    wake_timeout_s = 15     # a whole wake, all model turns; past it the wake stops, no verdict
+    spike_cooldown_s = 60   # a spiking app wakes the judge at most this often
+    background_apps = ["wl-copy", "wl-paste", "udiskie", "herdr", "omarchy-hyprland-monitor-watch"]
+                            # helpers counted on task without asking the model (not if they
+                            # look like a game or use the GPU)
 
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
@@ -150,7 +158,7 @@ class LLMConfig(_Section):
     """Which model backend answers, and how long a call may take (BUILD_PLAN Chunk 11)."""
 
     backend: Literal["ollama", "cloud", "google", "replay"] = "ollama"
-    judge_timeout_s: float = Field(default=3.0, gt=0)
+    judge_timeout_s: float = Field(default=10.0, gt=0)
     chat_timeout_s: float = Field(default=15.0, gt=0)
     retries: int = Field(default=1, ge=0)
     max_tokens: int = Field(default=4096, ge=1)
@@ -201,6 +209,24 @@ class ActionsConfig(_Section):
     ask_timeout_s: float = Field(default=60.0, gt=0)
 
 
+class AgentConfig(_Section):
+    """The judge's harness (BUILD_PLAN Chunk 13): limits on each wake, and the apps the
+    cheap path settles without the model."""
+
+    max_tool_calls: int = Field(default=5, ge=1, le=20)
+    wake_timeout_s: float = Field(default=15.0, gt=0)
+    spike_cooldown_s: float = Field(default=60.0, ge=0)
+    background_apps: list[str] = Field(
+        default_factory=lambda: [
+            "wl-copy",
+            "wl-paste",
+            "udiskie",
+            "herdr",
+            "omarchy-hyprland-monitor-watch",
+        ]
+    )
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
@@ -209,6 +235,7 @@ class Config(_Section):
     triggers: TriggersConfig = Field(default_factory=TriggersConfig)
     daemon: DaemonConfig = Field(default_factory=DaemonConfig)
     actions: ActionsConfig = Field(default_factory=ActionsConfig)
+    agent: AgentConfig = Field(default_factory=AgentConfig)
 
 
 def default_config_path() -> Path:

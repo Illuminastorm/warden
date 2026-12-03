@@ -48,7 +48,7 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **LLM:**
   - `chat()` is async and needs `prompt_version=` and `kind="judge"` or `"chat"`.
   - The default is Ollama `qwen3:8b`, which still needs pulling; the cloud default is `claude-opus-5-5`.
-  - The 3 s judge budget is still untested: `WARDEN_LLM_SMOKE=ollama|cloud uv run pytest tests/test_llm.py`.
+  - The judge budget was measured in Chunk 13: qwen3:8b needs ~6 s per call on this 6 GB GPU, so the defaults are 10 s per call and 15 s per wake.
   - The daemon's `--record` flag still exists only as `make_backend(cfg, record=True)`. Add it when the agent first calls a model. (`evals/profiles.py` has its own `--record`.)
 - **Triggers (from Checkpoint C):**
   - The `new_app` rate was fine: 2 in 2 minutes, both real launches.

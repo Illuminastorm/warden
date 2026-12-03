@@ -104,6 +104,11 @@ def _parser() -> argparse.ArgumentParser:
 
     daemon = sub.add_parser("daemon", help="run the service in the foreground")
     daemon.add_argument("-v", "--verbose", action="store_true", help="log debug detail")
+    daemon.add_argument(
+        "--record",
+        action="store_true",
+        help="keep every model call as a cassette, for replay tests and evals",
+    )
     daemon.set_defaults(run=cmd_daemon)
 
     start = sub.add_parser("start", help='start a session: warden start "task" 45m')
@@ -167,16 +172,19 @@ def cmd_daemon(args: argparse.Namespace, socket_path: Path) -> int:
     config = load_config(args.config)
 
     async def serve() -> None:
+        from warden.llm import make_backend
+
         with Store() as store:
-            daemon = Daemon(config, store, socket_path=socket_path)
-            loop = asyncio.get_running_loop()
-            for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-                loop.add_signal_handler(sig, daemon.stop)
-            await daemon.run()
+            async with make_backend(config.llm, record=args.record) as llm:
+                daemon = Daemon(config, store, socket_path=socket_path, llm=llm)
+                loop = asyncio.get_running_loop()
+                for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                    loop.add_signal_handler(sig, daemon.stop)
+                await daemon.run()
 
     try:
         asyncio.run(serve())
-    except ControlError as e:
+    except (ControlError, ValueError) as e:  # ValueError: --record with the replay backend
         print(f"warden: {e}", file=sys.stderr)
         return 1
     return 0

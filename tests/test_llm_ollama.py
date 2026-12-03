@@ -227,7 +227,7 @@ async def test_stop_reasons(done_reason, stop) -> None:
     assert answer.stop_reason == stop
 
 
-@pytest.mark.parametrize(("kind", "seconds"), [("judge", 3.0), ("chat", 15.0)])
+@pytest.mark.parametrize(("kind", "seconds"), [("judge", 10.0), ("chat", 15.0)])
 async def test_each_request_carries_its_timeout(kind, seconds) -> None:
     server = Server(reply("Off-task."))
     await ask(server, kind=kind)

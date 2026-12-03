@@ -556,8 +556,8 @@ async def test_an_off_verdict_climbs_the_ladder_in_a_dry_run(rig):
         ("freeze", STEAM, True, True),
     ]
     assert rig.host.commands == [] and rig.host.signals == []  # a dry run touches nothing
-    [logged] = rig.store.verdicts(state.session_id)
-    assert logged.app_id == STEAM
+    agent_verdicts = [v for v in rig.store.verdicts(state.session_id) if v.source == "agent"]
+    assert [v.app_id for v in agent_verdicts] == [STEAM]
     record = rig.store.session(state.session_id)
     assert record is not None
     assert record.state.frozen == {STEAM}  # the policy's state is saved as it changes
@@ -672,3 +672,75 @@ async def test_a_website_out_of_sight_is_left_alone(rig):
 
 async def test_verdicts_between_sessions_are_refused(rig):
     assert await rig.daemon.add_verdict(verdict(STEAM)) is False
+
+
+# --- the agent (Chunk 13) -----------------------------------------------------------------------
+
+
+def _turn(*pairs):
+    from warden.llm import Message, Response, ToolCall
+
+    calls = [ToolCall(id=f"c{i}", name=n, arguments=a) for i, (n, a) in enumerate(pairs)]
+    if not calls:
+        return Response(message=Message(role="assistant", content="Done."), model="scripted")
+    message = Message(role="assistant", tool_calls=calls)
+    return Response(message=message, stop_reason="tool_use", model="scripted")
+
+
+async def test_a_launched_game_is_judged_by_the_agent_and_climbs_to_close(store, short_dir):
+    from warden.llm import ScriptedBackend
+
+    wording = "Geometry Dash can wait: back to the worksheet?"
+    llm = ScriptedBackend(
+        [
+            _turn(),  # session start: the model leaves the idle desktop alone
+            _turn(),  # new_app: nautilus (in the game fixture, not the idle one)
+            _turn(("inspect_app", {"app_id": GAME})),
+            _turn(
+                ("remember_verdict", {"app_id": GAME, "verdict": "off", "reason": "a game"}),
+                ("notify", {"app_id": GAME, "message": wording}),
+            ),
+            _turn(),
+        ]
+    )
+    r = Rig(store, short_dir, llm=llm)
+    try:
+        state = await r.daemon.start_session("physics worksheet", 45)
+        await r.tick()
+        await r.daemon.drain()
+        r.sense.use("game")
+        await r.tick()  # new_app: the game
+        await r.daemon.drain()
+        await run_for(r, 130)
+        rows = r.store.actions(state.session_id)
+        assert [row.action.kind for row in rows] == ["notify", "warn", "close"]
+        assert rows[0].action.message == wording  # the judge's words, the ladder's timing
+        traces = r.store.traces(state.session_id)
+        assert [(t.trigger.kind, t.trigger.app_id) for t in traces][-1] == ("new_app", GAME)
+        assert [t.trigger.kind for t in traces] == ["session_start", "new_app", "new_app"]
+        assert [c.name for c in traces[-1].tool_calls] == [
+            "inspect_app",
+            "remember_verdict",
+            "notify",
+        ]
+        assert all(t.error is None for t in traces)
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_a_failing_model_takes_no_action(store, short_dir):
+    from warden.llm import LLMUnavailable, ScriptedBackend
+
+    llm = ScriptedBackend([LLMUnavailable("down")] * 10)
+    r = Rig(store, short_dir, llm=llm)
+    try:
+        state = await r.daemon.start_session("physics worksheet", 45)
+        r.sense.use("game")
+        await r.tick()
+        await r.daemon.drain()
+        await run_for(r, 130)
+        assert r.store.actions(state.session_id) == []
+        [trace] = r.store.traces(state.session_id)
+        assert trace.error is not None and "LLMUnavailable" in trace.error
+    finally:
+        await r.daemon.shutdown()
