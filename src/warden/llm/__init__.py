@@ -21,6 +21,9 @@ Backends: ``claude-code`` (the default: Claude through ``claude -p`` on the user
 Code login, no API key; a wake runs the tool loop in Claude Code over MCP, see
 ``Backend.agent_runner``), ``ollama`` (a local model), ``cloud`` (Claude through the Anthropic
 API), ``google`` (Gemini through the Gemini API) and ``replay`` (cassettes only, no network).
+``[llm] fallback`` (``ollama`` by default) answers when the backend can't
+(``FallbackBackend``). ``Backend.release()`` stops whatever a backend still has running and
+lets go of what it holds; the daemon calls it at the end of a session and when it stops.
 ``make_backend(config, record=True)`` is record mode: the real backend answers, and each
 answer is also written as a cassette.
 """
@@ -50,6 +53,7 @@ from warden.llm.base import (
 )
 from warden.llm.claude_code import ClaudeCodeBackend
 from warden.llm.cloud import CloudBackend
+from warden.llm.fallback import ChatLoopRunner, FallbackBackend
 from warden.llm.google import GoogleBackend
 from warden.llm.ollama import OllamaBackend
 from warden.llm.replay import (
@@ -67,9 +71,11 @@ __all__ = [
     "BaseBackend",
     "CallKind",
     "CassetteMissing",
+    "ChatLoopRunner",
     "ChatRequest",
     "ClaudeCodeBackend",
     "CloudBackend",
+    "FallbackBackend",
     "GoogleBackend",
     "LLMError",
     "LLMOutputError",
@@ -91,8 +97,9 @@ __all__ = [
 
 
 def make_backend(config: LLMConfig, *, record: bool = False) -> Backend:
-    """The backend ``config.backend`` names. With ``record=True`` it runs in record mode,
-    writing a cassette per call to ``config.cassette_dir``."""
+    """The backend ``config.backend`` names, with ``config.fallback`` behind it (when set and
+    different). With ``record=True`` it runs in record mode, writing a cassette per call to
+    ``config.cassette_dir``."""
     cassette_dir = (
         Path(config.cassette_dir).expanduser() if config.cassette_dir else default_cassette_dir()
     )
@@ -108,16 +115,22 @@ def make_backend(config: LLMConfig, *, record: bool = False) -> Backend:
                 "or google"
             )
         return ReplayBackend(cassette_dir, **settings)
-    backend: Backend
-    if config.backend == "claude-code":
-        backend = ClaudeCodeBackend(
+    backend = _one(config.backend, config, settings)
+    if config.fallback and config.fallback != config.backend:
+        backend = FallbackBackend(backend, _one(config.fallback, config, settings))
+    return RecordingBackend(backend, cassette_dir) if record else backend
+
+
+def _one(name: str, config: LLMConfig, settings: dict[str, Any]) -> Backend:
+    if name == "claude-code":
+        return ClaudeCodeBackend(
             model=config.claude_code.model,
             command=config.claude_code.command,
             effort=config.claude_code.effort,
             **settings,
         )
-    elif config.backend == "ollama":
-        backend = OllamaBackend(
+    if name == "ollama":
+        return OllamaBackend(
             model=config.ollama.model,
             url=config.ollama.url,
             keep_alive=config.ollama.keep_alive,
@@ -125,21 +138,19 @@ def make_backend(config: LLMConfig, *, record: bool = False) -> Backend:
             max_tokens=config.max_tokens,
             **settings,
         )
-    elif config.backend == "google":
-        backend = GoogleBackend(
+    if name == "google":
+        return GoogleBackend(
             model=config.google.model,
             url=config.google.url,
             thinking=config.google.thinking,
             max_tokens=config.max_tokens,
             **settings,
         )
-    else:
-        backend = CloudBackend(
-            model=config.cloud.model,
-            url=config.cloud.url,
-            effort=config.cloud.effort,
-            fallbacks=config.cloud.fallbacks,
-            max_tokens=config.max_tokens,
-            **settings,
-        )
-    return RecordingBackend(backend, cassette_dir) if record else backend
+    return CloudBackend(
+        model=config.cloud.model,
+        url=config.cloud.url,
+        effort=config.cloud.effort,
+        fallbacks=config.cloud.fallbacks,
+        max_tokens=config.max_tokens,
+        **settings,
+    )

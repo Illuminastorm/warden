@@ -19,6 +19,7 @@ from warden.llm.base import (
     Response,
     StopReason,
     ToolCall,
+    log,
 )
 
 
@@ -40,9 +41,25 @@ class OllamaBackend(HttpBackend):
         self.keep_alive = keep_alive
         self.think = think
         self.max_tokens = max_tokens
+        self.loaded = False  # asked at least once since the last release: the model may be loaded
 
     async def _send(self, request: ChatRequest, timeout: float) -> Response:
+        self.loaded = True
         return self._parse(request, await self._post("/api/chat", self._body(request), timeout))
+
+    async def release(self) -> None:
+        """Unload the model now (``keep_alive: 0``) instead of after ``keep_alive``, so it
+        stops holding the GPU; nothing to do if this backend never asked it anything."""
+        if not self.loaded:
+            return
+        self.loaded = False
+        body = {"model": self.model, "keep_alive": 0}
+        try:
+            await self._post("/api/generate", body, 5.0)
+        except LLMError as e:
+            log.info("ollama: model %s not unloaded: %s", self.model, e)
+        else:
+            log.info("ollama: model %s unloaded", self.model)
 
     def _body(self, request: ChatRequest) -> dict[str, Any]:
         body: dict[str, Any] = {

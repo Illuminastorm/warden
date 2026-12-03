@@ -375,3 +375,47 @@ async def test_the_eval_meter_sees_what_claude_code_was_sent(fake: Fake) -> None
     assert roles.count("tool") == 2
     assert prompt_problems([request]) == []  # Warden's prompt, desktop text kept as data
     assert answer.model == "claude-haiku-5-5" and answer.latency_s is not None
+
+
+# --- release: once Warden stops, nothing of it keeps talking to Claude -----------------------
+
+
+async def started(fake: Fake) -> int:
+    for _ in range(200):
+        if (fake.dir / "log.json").exists():
+            return fake.log()["pid"]
+        await asyncio.sleep(0.05)
+    raise AssertionError("the stand-in claude never started")
+
+
+async def test_release_stops_a_call_in_flight_and_clears_the_work_dir(fake: Fake) -> None:
+    fake.scenario(sleep=30, stdout=result())
+    llm = fake.backend()
+    call = asyncio.create_task(llm.chat([Message.user("hi")], prompt_version="t", kind="chat"))
+    pid = await started(fake)
+    await llm.release()
+    with pytest.raises(LLMError, match="stopped by Warden"):
+        await call
+    assert gone(pid)
+    assert not fake.workdir.exists()
+    fake.scenario(stdout=result(result="Still here."))  # and it works again afterwards
+    answer = await llm.chat([Message.user("hi")], prompt_version="t", kind="chat")
+    assert answer.text == "Still here."
+
+
+async def test_release_stops_a_wake_and_its_mcp_server(fake: Fake) -> None:
+    look = ["inspect_app", {"app_id": GAME}]
+    fake.scenario(mcp=[look], sleep=30, stdout=result())
+    llm = fake.backend()
+    wake = asyncio.create_task(Agent(llm).handle(NEW_GAME, game_scene()))
+    pid = await started(fake)
+    for _ in range(200):  # until the MCP server has answered its first call
+        if fake.log()["replies"]:
+            break
+        await asyncio.sleep(0.05)
+    await llm.release()
+    done = await wake
+    assert done.verdicts == []
+    assert done.trace is not None and "stopped by Warden" in (done.trace.error or "")
+    assert gone(pid)
+    assert not fake.workdir.exists()

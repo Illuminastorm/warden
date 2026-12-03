@@ -254,12 +254,25 @@ class Daemon:
 
     async def shutdown(self) -> None:
         """Stop sensing and thaw everything, without ending the session, so a restart can
-        resume it."""
+        resume it; then stop the models (``_quiet_models``)."""
         session, self._session = self._session, None
         if session is not None:
             await _cancel(session.tasks)
             await self._release(session)
             log.info("daemon stopping; session %s left to resume", session.state.session_id)
+        await self._quiet_models()
+
+    async def _quiet_models(self) -> None:
+        """Stop every model call still running (a Claude Code run and its MCP server, an
+        override answer) and let go of what the backends hold (the local model on the GPU,
+        their temporary files), so nothing keeps working on the user's data. At the end of
+        a session and when Warden stops."""
+        backends = {id(b): b for b in (self._llm, self._override_llm) if b is not None}
+        for backend in backends.values():
+            try:
+                await backend.release()
+            except Exception:
+                self._failed("llm", f"couldn't stop the {backend.name} backend's work")
         else:
             await self._thaw_leftovers(None)
 
@@ -361,6 +374,7 @@ class Daemon:
         current = asyncio.current_task()
         await _cancel([t for t in session.tasks if t is not current])
         await self._release(session)
+        await self._quiet_models()
         state = session.state
         await self._store("end_session", state.session_id, ts=ts)
         if by_user and ts < state.ends_at:

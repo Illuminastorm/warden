@@ -313,6 +313,7 @@ def test_make_backend_builds_it_from_the_config() -> None:
     llm = make_backend(
         LLMConfig(
             backend="google",
+            fallback="",
             judge_timeout_s=2.0,
             max_tokens=256,
             google=GoogleConfig(model="gemini-3.6-flash", thinking="low"),
@@ -324,7 +325,7 @@ def test_make_backend_builds_it_from_the_config() -> None:
 
 
 def test_defaults_suit_the_judge_budget() -> None:
-    llm = make_backend(LLMConfig(backend="google"))
+    llm = make_backend(LLMConfig(backend="google", fallback=""))
     assert isinstance(llm, GoogleBackend)
     assert (llm.url, llm.model, llm.thinking) == (
         "https://generativelanguage.googleapis.com",

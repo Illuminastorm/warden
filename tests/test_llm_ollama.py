@@ -308,3 +308,26 @@ def test_one_backend_serves_several_event_loops() -> None:
     for expected in ("one", "two"):
         answer = asyncio.run(llm.chat([USER], prompt_version="v1", kind="chat"))
         assert answer.text == expected
+
+
+# --- release: unload the model, so it stops holding the GPU ----------------------------------
+
+
+async def test_release_unloads_the_model_once_and_only_after_using_it():
+    server = Server(reply("hi"), httpx.Response(200, json={"done": True}))
+    async with ollama(server) as llm:
+        await llm.release()
+        assert server.requests == []  # never asked anything: nothing loaded, nothing sent
+        await llm.chat([SYSTEM, USER], prompt_version="v1", kind="chat")
+        await llm.release()
+        assert server.requests[-1].url.path == "/api/generate"
+        assert server.body() == {"model": "qwen3:8b", "keep_alive": 0}
+        await llm.release()
+        assert len(server.requests) == 2  # already unloaded
+
+
+async def test_release_with_ollama_gone_is_quiet():
+    server = Server(reply("hi"), httpx.ConnectError("refused"))
+    async with ollama(server) as llm:
+        await llm.chat([SYSTEM, USER], prompt_version="v1", kind="chat")
+        await llm.release()  # no error: there is nothing left to stop

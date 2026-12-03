@@ -276,6 +276,14 @@ class Backend(ABC):
     async def complete(self, request: ChatRequest, *, kind: CallKind) -> Response:
         """Send a request ``chat`` has built."""
 
+    async def release(self) -> None:
+        """Stop everything this backend has running for Warden, and let go of what it holds
+        for it (a model loaded on the GPU, files of its own). The daemon calls it when a
+        session ends and when Warden stops, so nothing goes on working on, or sending, the
+        user's data. A call it stops fails like any other (the caller fails open), and the
+        backend still works afterwards."""
+        return None
+
     async def aclose(self) -> None:
         """Let go of connections; a backend without any has nothing to do."""
         return None

@@ -168,6 +168,9 @@ class RecordingBackend(Backend):
             log.info("llm call recorded: prompt_version=%s file=%s", request.prompt_version, path)
         return response
 
+    async def release(self) -> None:
+        await self.inner.release()
+
     async def aclose(self) -> None:
         await self.inner.aclose()
 

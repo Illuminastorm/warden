@@ -31,6 +31,7 @@ import asyncio
 import contextlib
 import json
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -85,9 +86,23 @@ class ClaudeCodeBackend(BaseBackend):
         self.command = command
         self.effort = effort
         self.workdir = default_workdir() if workdir is None else Path(workdir)
+        self._live: set[asyncio.subprocess.Process] = set()  # runs not finished yet
+        self._stopped: set[int] = set()  # pids release() stopped
 
     def agent_runner(self) -> "ClaudeCodeBackend":
         return self
+
+    async def release(self) -> None:
+        """Stop every ``claude`` run still going (each with its MCP server), and remove the
+        work directory and the wakes' sockets: once Warden stops, nothing of it keeps
+        talking to Claude."""
+        for proc in list(self._live):
+            self._stopped.add(proc.pid)
+            _stop(proc)
+        for proc in list(self._live):
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(proc.wait(), 2.0)
+        shutil.rmtree(self.workdir, ignore_errors=True)
 
     # --- chat: one claude -p per call ---------------------------------------------------------
 
@@ -149,7 +164,11 @@ class ClaudeCodeBackend(BaseBackend):
                 writer.close()
 
         self.workdir.mkdir(parents=True, mode=0o700, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="wake-", dir=self.workdir) as private:
+        with tempfile.TemporaryDirectory(
+            prefix="wake-",
+            dir=self.workdir,
+            ignore_cleanup_errors=True,  # release() may get there first
+        ) as private:
             path = os.path.join(private, "tools.sock")
             server = await asyncio.start_unix_server(answer, path)
             try:
@@ -235,6 +254,7 @@ class ClaudeCodeBackend(BaseBackend):
             ) from e
         except OSError as e:
             raise LLMUnavailable(f"claude-code: can't start {self.command!r}: {e}") from e
+        self._live.add(proc)
         talk = asyncio.ensure_future(proc.communicate(prompt.encode()))
         stop = asyncio.ensure_future(finished.wait()) if finished is not None else None
         try:
@@ -251,6 +271,10 @@ class ClaudeCodeBackend(BaseBackend):
                     task.cancel()
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(proc.wait(), 2.0)
+            self._live.discard(proc)
+        if proc.pid in self._stopped:
+            self._stopped.discard(proc.pid)
+            raise LLMError("claude-code: stopped by Warden (the session ended or Warden stopped)")
         return parse(stdout, stderr, proc.returncode), False
 
 

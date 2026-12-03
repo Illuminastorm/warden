@@ -54,6 +54,9 @@ class Meter(Backend):
         inner = self.inner.agent_runner()
         return None if inner is None else _MeteredRunner(self, inner)
 
+    async def release(self) -> None:
+        await self.inner.release()
+
     async def aclose(self) -> None:
         await self.inner.aclose()
 

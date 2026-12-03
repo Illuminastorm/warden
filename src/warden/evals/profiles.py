@@ -138,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         config = load_config(args.config).llm.model_copy(
-            update={"backend": args.backend, "cassette_dir": str(args.cassettes)}
+            update={"fallback": "", "backend": args.backend, "cassette_dir": str(args.cassettes)}
         )
         llm = make_backend(config, record=args.record)
     except (ConfigError, ValueError) as e:

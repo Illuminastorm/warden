@@ -273,6 +273,7 @@ def test_doctor_without_a_daemon(short_dir):
     assert "browser: unknown" in text
     assert "notify-send found" in text
     assert "model: claude-code haiku (effort low) via /usr/bin/claude" in text
+    assert "model fallback: ollama qwen3:8b at http://127.0.0.1:11434" in text
 
 
 def test_doctor_with_a_daemon_that_sees_no_focus(short_dir):

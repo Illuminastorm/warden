@@ -814,6 +814,19 @@ def doctor_lines(
     def model_check() -> list[str]:
         if config is None:
             return []
+        lines = main_model()
+        llm = config.llm
+        if llm.fallback and llm.fallback != llm.backend and llm.backend != "replay":
+            what = (
+                f"ollama {llm.ollama.model} at {llm.ollama.url}"
+                if llm.fallback == "ollama"
+                else f"{llm.fallback} {getattr(llm, llm.fallback).model}"
+            )
+            lines.append(f"model fallback: {what}, asked only when the model gives no answer")
+        return lines
+
+    def main_model() -> list[str]:
+        assert config is not None
         llm = config.llm
         if llm.backend == "claude-code":
             found = which(llm.claude_code.command)

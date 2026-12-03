@@ -20,6 +20,8 @@ written out as a file::
     backend = "claude-code" # "claude-code" (your Claude Code login, no API key), "ollama"
                             # (a local model), "cloud" (Anthropic API), "google" (Gemini API)
                             # or "replay" (cassettes)
+    fallback = "ollama"     # asked when the backend gives no answer (Claude Code out of usage,
+                            # logged out, unreachable); "" = none: fail open
     judge_timeout_s = 10    # per attempt ([agent] wake_timeout_s caps a whole wake)
     chat_timeout_s = 15
     retries = 1             # after a timeout, network error or overloaded server
@@ -182,6 +184,7 @@ class LLMConfig(_Section):
     """Which model backend answers, and how long a call may take (BUILD_PLAN Chunk 11)."""
 
     backend: Literal["claude-code", "ollama", "cloud", "google", "replay"] = "claude-code"
+    fallback: Literal["", "ollama", "cloud", "google"] = "ollama"
     judge_timeout_s: float = Field(default=10.0, gt=0)
     chat_timeout_s: float = Field(default=15.0, gt=0)
     retries: int = Field(default=1, ge=0)

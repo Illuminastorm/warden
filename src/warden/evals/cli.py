@@ -188,7 +188,7 @@ async def _evaluate(args: argparse.Namespace, config: Config) -> Results:
                 inner = RecordingBackend(inner, directory)
         else:
             llm = config.llm.model_copy(
-                update={"backend": args.backend, "cassette_dir": str(directory)}
+                update={"fallback": "", "backend": args.backend, "cassette_dir": str(directory)}
             )
             inner = make_backend(llm, record=args.record)
         return Meter(inner)
@@ -230,7 +230,7 @@ async def _profiles(
     profiles replay from their cassettes."""
     backend = "replay" if args.backend == "reference" else args.backend
     llm_config = config.llm.model_copy(
-        update={"backend": backend, "cassette_dir": str(cassettes / "profile")}
+        update={"fallback": "", "backend": backend, "cassette_dir": str(cassettes / "profile")}
     )
     record = args.record and backend != "replay"
     async with Meter(make_backend(llm_config, record=record)) as llm:
@@ -245,7 +245,7 @@ async def _personas(
     user, each its own backend on the same model, both recorded in ``override/``."""
     backend = "replay" if args.backend == "reference" else args.backend
     record = args.record and backend != "replay"
-    update = {"backend": backend, "cassette_dir": str(cassettes / "override")}
+    update = {"fallback": "", "backend": backend, "cassette_dir": str(cassettes / "override")}
     desk_config = desk_llm_config(config).model_copy(update=update)
     cases = load_personas(evals / "override_personas.jsonl")
     async with (

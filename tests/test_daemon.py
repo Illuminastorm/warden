@@ -15,6 +15,7 @@ from warden.adapters.base import FocusAdapter, FocusEvent
 from warden.config import Config, DaemonConfig
 from warden.control import ControlError, request
 from warden.daemon import Daemon, SessionError
+from warden.llm import ScriptedBackend
 from warden.models import Action, BrowserTab, ProcInfo, Verdict
 from warden.sensors.procs import load_fixture
 from warden.store import Store
@@ -1087,3 +1088,41 @@ async def test_opening_another_override_drops_the_first(store, short_dir):
         assert (await r.daemon.override_say(second["id"], "hi"))["text"] == "Why?"
     finally:
         await r.daemon.shutdown()
+
+
+# --- stopping the models: nothing keeps working on the user's data ---------------------------
+
+
+class Quiet(ScriptedBackend):
+    """A model backend that counts release() calls."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        super().__init__([])
+        self.released = 0
+        self.fail = fail
+
+    async def release(self) -> None:
+        self.released += 1
+        if self.fail:
+            raise RuntimeError("stuck")
+
+
+async def test_ending_a_session_and_stopping_warden_stop_both_models(store, short_dir):
+    judge, desk = Quiet(), Quiet()
+    r = Rig(store, short_dir, llm=judge, override_llm=desk)
+    await r.daemon.start_session("physics worksheet", 45)
+    assert (judge.released, desk.released) == (0, 0)
+    await r.daemon.end_session("done for today")
+    assert (judge.released, desk.released) == (1, 1)
+    await r.daemon.start_session("thesis", 30)
+    await r.daemon.shutdown()  # Warden stopping, the session left to resume
+    assert (judge.released, desk.released) == (2, 2)
+
+
+async def test_one_backend_once_and_a_failing_release_doesnt_stop_shutdown(store, short_dir):
+    shared = Quiet(fail=True)
+    r = Rig(store, short_dir, llm=shared)  # the desk uses the judge's backend
+    await r.daemon.start_session("physics worksheet", 45)
+    await r.daemon.shutdown()
+    assert shared.released == 1
+    assert r.daemon.status()["session"] is None

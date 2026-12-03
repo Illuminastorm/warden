@@ -29,6 +29,7 @@ from warden.llm import (
     Backend,
     ClaudeCodeBackend,
     CloudBackend,
+    FallbackBackend,
     Message,
     OllamaBackend,
     RecordingBackend,
@@ -172,7 +173,7 @@ SMOKE_OFF = pytest.param(
 async def test_scenario_against_real_backend(
     backend: str, scenario: Scenario, tmp_path: Path
 ) -> None:
-    llm_config = LLMConfig(backend=backend, cassette_dir=str(tmp_path))
+    llm_config = LLMConfig(backend=backend, fallback="", cassette_dir=str(tmp_path))
     if model := os.environ.get("WARDEN_LLM_SMOKE_MODEL"):
         section = getattr(llm_config, backend).model_copy(update={"model": model})
         llm_config = llm_config.model_copy(update={backend: section})
@@ -182,13 +183,21 @@ async def test_scenario_against_real_backend(
         await scenario(replay)
 
 
-def test_default_backend_is_claude_code_on_haiku() -> None:
+def test_default_backend_is_claude_code_on_haiku_with_qwen_behind_it() -> None:
     llm = make_backend(LLMConfig())
-    assert isinstance(llm, ClaudeCodeBackend)
-    assert (llm.command, llm.model, llm.effort) == ("claude", "haiku", "low")
-    assert llm.agent_runner() is llm
-    assert llm.timeouts == {"judge": 10.0, "chat": 15.0}
-    assert llm.retries == 1
+    assert isinstance(llm, FallbackBackend)
+    claude, qwen = llm.primary, llm.fallback
+    assert isinstance(claude, ClaudeCodeBackend) and isinstance(qwen, OllamaBackend)
+    assert (claude.command, claude.model, claude.effort) == ("claude", "haiku", "low")
+    assert claude.agent_runner() is claude and llm.agent_runner() is not None
+    assert claude.timeouts == {"judge": 10.0, "chat": 15.0}
+    assert claude.retries == 1
+    assert qwen.model == "qwen3:8b"
+
+
+def test_no_fallback_and_no_fallback_onto_itself() -> None:
+    assert isinstance(make_backend(LLMConfig(fallback="")), ClaudeCodeBackend)
+    assert isinstance(make_backend(LLMConfig(backend="ollama")), OllamaBackend)
 
 
 def test_ollama_stays_an_option() -> None:
@@ -210,6 +219,7 @@ def test_make_backend_passes_the_settings_on() -> None:
     llm = make_backend(
         LLMConfig(
             backend="cloud",
+            fallback="",
             judge_timeout_s=2.0,
             chat_timeout_s=9.0,
             retries=0,
@@ -256,10 +266,11 @@ def test_cassette_dir_expands_home(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 def test_record_mode_wraps_the_real_backend(tmp_path: Path) -> None:
     llm = make_backend(LLMConfig(cassette_dir=str(tmp_path)), record=True)
     assert isinstance(llm, RecordingBackend)
-    assert isinstance(llm.inner, ClaudeCodeBackend)
+    assert isinstance(llm.inner, FallbackBackend)
+    assert isinstance(llm.inner.primary, ClaudeCodeBackend)
     assert llm.cassette_dir == tmp_path
     # A wake Claude Code drives itself has no turns of Warden's to record: it runs live.
-    assert llm.agent_runner() is llm.inner
+    assert llm.agent_runner() is not None
 
 
 def test_record_mode_needs_a_real_backend() -> None:
