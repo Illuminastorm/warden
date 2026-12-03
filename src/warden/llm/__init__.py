@@ -17,7 +17,8 @@ through ``Backend.chat`` (see ``warden.llm.base`` for what every call gets)::
         except LLMError:
             ...  # fail open: log it, take no action against the user
 
-Backends: ``ollama`` (local, the default), ``cloud`` (Claude through the Anthropic API) and
+Backends: ``ollama`` (local, the default), ``cloud`` (Claude through the Anthropic API),
+``google`` (Gemini through the Gemini API, for machines too slow for a local model) and
 ``replay`` (cassettes only, no network). ``make_backend(config, record=True)`` is record mode:
 the real backend answers, and each answer is also written as a cassette.
 """
@@ -33,6 +34,7 @@ from warden.llm.base import (
     ChatRequest,
     LLMError,
     LLMOutputError,
+    LLMPrivacyError,
     LLMTimeout,
     LLMUnavailable,
     Message,
@@ -42,6 +44,7 @@ from warden.llm.base import (
     ToolCall,
 )
 from warden.llm.cloud import CloudBackend
+from warden.llm.google import GoogleBackend
 from warden.llm.ollama import OllamaBackend
 from warden.llm.replay import (
     CassetteMissing,
@@ -58,8 +61,10 @@ __all__ = [
     "CassetteMissing",
     "ChatRequest",
     "CloudBackend",
+    "GoogleBackend",
     "LLMError",
     "LLMOutputError",
+    "LLMPrivacyError",
     "LLMTimeout",
     "LLMUnavailable",
     "Message",
@@ -88,7 +93,9 @@ def make_backend(config: LLMConfig, *, record: bool = False) -> Backend:
     }
     if config.backend == "replay":
         if record:
-            raise ValueError("record mode needs a real backend: [llm] backend = ollama or cloud")
+            raise ValueError(
+                "record mode needs a real backend: [llm] backend = ollama, cloud or google"
+            )
         return ReplayBackend(cassette_dir, **settings)
     backend: Backend
     if config.backend == "ollama":
@@ -97,6 +104,14 @@ def make_backend(config: LLMConfig, *, record: bool = False) -> Backend:
             url=config.ollama.url,
             keep_alive=config.ollama.keep_alive,
             think=config.ollama.think,
+            max_tokens=config.max_tokens,
+            **settings,
+        )
+    elif config.backend == "google":
+        backend = GoogleBackend(
+            model=config.google.model,
+            url=config.google.url,
+            thinking=config.google.thinking,
             max_tokens=config.max_tokens,
             **settings,
         )

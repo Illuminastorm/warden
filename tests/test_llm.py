@@ -7,6 +7,7 @@ what it said, and replay that recording offline::
 
     WARDEN_LLM_SMOKE=ollama uv run pytest tests/test_llm.py   # local Ollama
     WARDEN_LLM_SMOKE=cloud uv run pytest tests/test_llm.py    # Anthropic API; needs ANTHROPIC_API_KEY
+    WARDEN_LLM_SMOKE=google uv run pytest tests/test_llm.py   # Gemini API; needs GEMINI_API_KEY
 
 The smoke run uses the default ``[llm]`` settings, because tests never read your config file;
 ``WARDEN_LLM_SMOKE_MODEL=llama3.1:8b`` swaps in another model.
@@ -159,7 +160,9 @@ async def test_scenario_replays_offline(scenario: Scenario, no_network: None) ->
 SMOKE = [name.strip() for name in os.environ.get("WARDEN_LLM_SMOKE", "").split(",") if name.strip()]
 SMOKE_OFF = pytest.param(
     "off",
-    marks=pytest.mark.skip(reason="hits a real model: set WARDEN_LLM_SMOKE=ollama or cloud"),
+    marks=pytest.mark.skip(
+        reason="hits a real model: set WARDEN_LLM_SMOKE=ollama, cloud or google"
+    ),
 )
 
 

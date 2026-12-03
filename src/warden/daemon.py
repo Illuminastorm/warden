@@ -471,6 +471,14 @@ class Daemon:
             dry_run=self.config.dry_run,
             result=result,
         )
+        key = action.app_id
+        if action.kind == "freeze" and not result.ok and key in session.state.frozen:
+            # The policy counts a freeze as done when it decides it; one that was refused or
+            # failed leaves the app running, so the state (and the bar) must not say frozen.
+            # Its ladder stays at "freeze", so it is not retried every tick.
+            state = session.state
+            session.state = state.model_copy(update={"frozen": state.frozen - {key}}, deep=True)
+            await self._store("log_session", session.state)
         if result.answer is not None and action.app_id is not None:
             held = session.state.verdicts.get(action.app_id)
             yes = result.answer == "yes"

@@ -17,7 +17,9 @@ written out as a file::
     close_games = true      # confirmed games may be closed without a repeated freeze
 
     [llm]                   # the model behind the agent; read by warden.llm (Chunk 11)
-    backend = "ollama"      # "ollama" (local), "cloud" (Anthropic API) or "replay" (cassettes)
+    backend = "ollama"      # "ollama" (local), "cloud" (Anthropic API), "google" (Gemini API)
+                            # or "replay" (cassettes); pick an API on machines too slow for a
+                            # local model
     judge_timeout_s = 3     # per attempt, so with the retry a judge call can take ~2x this
     chat_timeout_s = 15
     retries = 1             # after a timeout, network error or overloaded server
@@ -35,6 +37,11 @@ written out as a file::
     model = "claude-opus-5-5"
     effort = "low"          # low/medium/high/xhigh/max; "" leaves it to the model
     fallbacks = true        # if a safety check declines, the API retries on a model it picks
+
+    [llm.google]            # the API key comes from GEMINI_API_KEY (or GOOGLE_API_KEY)
+    url = "https://generativelanguage.googleapis.com"
+    model = "gemini-3.5-flash-lite"
+    thinking = "minimal"    # minimal/low/medium/high/xhigh; "" leaves it to the model
 
     [browser]               # the extension's WebSocket server; read by warden.browser (Chunk 10)
     port = 8765             # always bound to 127.0.0.1
@@ -130,10 +137,19 @@ class CloudConfig(_Section):
     fallbacks: bool = True
 
 
+class GoogleConfig(_Section):
+    """Gemini through the Google Gemini API. The API key is read from ``GEMINI_API_KEY``
+    (or ``GOOGLE_API_KEY``), so it never sits in the config file."""
+
+    url: str = Field(default="https://generativelanguage.googleapis.com", min_length=1)
+    model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
+    thinking: Literal["", "minimal", "low", "medium", "high", "xhigh"] = "minimal"
+
+
 class LLMConfig(_Section):
     """Which model backend answers, and how long a call may take (BUILD_PLAN Chunk 11)."""
 
-    backend: Literal["ollama", "cloud", "replay"] = "ollama"
+    backend: Literal["ollama", "cloud", "google", "replay"] = "ollama"
     judge_timeout_s: float = Field(default=3.0, gt=0)
     chat_timeout_s: float = Field(default=15.0, gt=0)
     retries: int = Field(default=1, ge=0)
@@ -141,6 +157,7 @@ class LLMConfig(_Section):
     cassette_dir: str = ""
     ollama: OllamaConfig = Field(default_factory=OllamaConfig)
     cloud: CloudConfig = Field(default_factory=CloudConfig)
+    google: GoogleConfig = Field(default_factory=GoogleConfig)
 
 
 class BrowserConfig(_Section):

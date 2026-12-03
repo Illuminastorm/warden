@@ -4,6 +4,7 @@ and check that it is sensible.
     uv run python evals/profiles.py                           # offline, from cassettes/profile
     uv run python evals/profiles.py --backend ollama -v       # the local model in [llm.ollama]
     uv run python evals/profiles.py --backend cloud --record  # ask Claude, keep its answers
+    uv run python evals/profiles.py --backend google --record # ask Gemini, keep its answers
 
 Each case lists probes, each a program name or a domain, and what the profile must say about
 them (``warden.agent.profile.match_entry``):
@@ -118,9 +119,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="evals/profiles.py", description="Are the compiled task profiles sensible?"
     )
-    parser.add_argument("--backend", choices=["replay", "ollama", "cloud"], default="replay")
     parser.add_argument(
-        "--record", action="store_true", help="keep each answer as a cassette (ollama or cloud)"
+        "--backend", choices=["replay", "ollama", "cloud", "google"], default="replay"
+    )
+    parser.add_argument(
+        "--record",
+        action="store_true",
+        help="keep each answer as a cassette (ollama, cloud or google)",
     )
     parser.add_argument("--cassettes", type=Path, default=CASSETTES, help="cassette directory")
     parser.add_argument("--cases", type=Path, default=CASES, help="the cases (JSON lines)")

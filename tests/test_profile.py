@@ -39,6 +39,7 @@ from warden.llm import (
     Response,
     ScriptedBackend,
 )
+from warden.llm.base import check_private
 from warden.models import TaskProfile
 
 
@@ -119,6 +120,12 @@ def test_the_task_cannot_close_its_block():
 def test_the_task_is_one_line_in_its_block():
     _, user = messages("line one\nline two\r\n\tthree\u2028four")
     assert user.content == "<task>\nline one line two three four\n</task>"
+
+
+def test_a_task_with_a_private_url_is_scrubbed_so_it_passes_the_privacy_gate():
+    _, user = messages("review https://docs.example.com/d/1?token=abc for bob@example.com")
+    assert user.content == "<task>\nreview https://docs.example.com/d/1 for [redacted]\n</task>"
+    check_private(ChatRequest(prompt_version="v", messages=[user]))  # raises if not clean
 
 
 # --- compiling --------------------------------------------------------------------------------
