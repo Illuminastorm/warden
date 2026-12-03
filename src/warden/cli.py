@@ -3,14 +3,15 @@
     warden daemon                    run the service in the foreground (systemd runs this)
     warden start "physics worksheet" 45m
     warden stop                      end the session now (logged as an override)
-    warden status [--json|--waybar]
+    warden status [--json|--waybar [--plain]]
     warden doctor                    what works on this desktop, and what doesn't
     warden record [DIR] [--session ID]   dump a session as a replayable recording
     warden thaw-all                  thaw everything Warden froze (the unit's ExecStopPost)
 
 Every command but ``daemon``, ``doctor`` and ``record`` talks to the daemon over the
 control socket (``warden.control``). ``status --waybar`` always prints one JSON line for a
-Waybar ``custom`` module (``return-type: json``), "Warden off" when the daemon is down.
+Waybar ``custom`` module (``return-type: json``), "Warden off" when the daemon is down;
+``--plain`` leaves out Pango markup, for omarchy-shell (``warden.status``, docs/waybar.md).
 """
 
 import argparse
@@ -25,12 +26,12 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from warden.config import Config, ConfigError, default_config_path, load_config
 from warden.control import ControlError, NotRunning, default_socket_path, request
+from warden.status import ask_status, clock_text, format_status, minutes_text, waybar
 
 _DURATION = re.compile(r"(?:(?P<h>\d+)h)?(?:(?P<m>\d+)(?:m|min)?)?")
 NOT_RUNNING = (
@@ -84,6 +85,9 @@ def _parser() -> argparse.ArgumentParser:
     form = status.add_mutually_exclusive_group()
     form.add_argument("--json", action="store_true", help="the daemon's status as JSON")
     form.add_argument("--waybar", action="store_true", help="one JSON line for Waybar")
+    status.add_argument(
+        "--plain", action="store_true", help="with --waybar: plain text, not Pango markup"
+    )
     status.set_defaults(run=cmd_status)
 
     doctor = sub.add_parser("doctor", help="check what works on this desktop")
@@ -160,7 +164,7 @@ def cmd_start(args: argparse.Namespace, socket_path: Path) -> int:
     session = status["session"]
     print(
         f'Started "{session["task"]}" for {session["minutes"]} min, '
-        f"until {_clock(session['ends_at'])}."
+        f"until {clock_text(session['ends_at'])}."
     )
     if status.get("dry_run"):
         print("Dry run: Warden watches and logs, and acts on nothing (dry_run = true).")
@@ -179,26 +183,27 @@ def cmd_stop(args: argparse.Namespace, socket_path: Path) -> int:
         return 0
     session = (before.get("status") or {}).get("session") or {}
     left = session.get("remaining_s")
-    early = f" ({_minutes(left)} early)" if left else ""
+    early = f" ({minutes_text(left)} early)" if left else ""
     print(f'Stopped "{session.get("task", "the session")}"{early}.')
     return 0
 
 
 def cmd_status(args: argparse.Namespace, socket_path: Path) -> int:
+    if args.plain and not args.waybar:
+        print("warden: --plain goes with --waybar", file=sys.stderr)
+        return 2
+    if args.waybar:
+        bar_status, down = ask_status(socket_path)
+        print(json.dumps(waybar(bar_status, down=down, markup=not args.plain)))
+        return 0
     try:
         reply = request("status", path=socket_path)
     except NotRunning:
         reply = None
     except ControlError as e:
-        if args.waybar:
-            reply = None
-        else:
-            print(f"warden: {e}", file=sys.stderr)
-            return 1
+        print(f"warden: {e}", file=sys.stderr)
+        return 1
     status = None if reply is None else reply.get("status")
-    if args.waybar:
-        print(json.dumps(waybar(status)))
-        return 0
     if args.json:
         print(json.dumps({"running": False} if status is None else {"running": True, **status}))
         return 0 if status is not None else 1
@@ -207,66 +212,6 @@ def cmd_status(args: argparse.Namespace, socket_path: Path) -> int:
         return 1
     print(format_status(status))
     return 0
-
-
-def format_status(status: dict[str, Any]) -> str:
-    """``warden status`` as text."""
-    mode = "dry run: nothing is acted on" if status.get("dry_run") else "live: Warden acts"
-    lines = [f"Warden is running ({mode})."]
-    session = status.get("session")
-    if session is None:
-        lines.append('No session. Start one with `warden start "what you are doing" 45m`.')
-    else:
-        lines.append(
-            f'Session: "{session["task"]}", {_minutes(session["remaining_s"])} left of '
-            f"{session['minutes']} min (until {_clock(session['ends_at'])})"
-        )
-        focused = session.get("focused")
-        if focused:
-            title = f" — {focused['title']}" if focused.get("title") else ""
-            lines.append(f"  focused: {focused['name']}{title}")
-        apps = "?" if session.get("apps") is None else session["apps"]
-        focus = session.get("focus_adapter") or "none"
-        lines.append(f"  apps: {apps} · triggers so far: {session['triggers']} · focus: {focus}")
-        if session.get("frozen"):
-            lines.append(f"  frozen: {', '.join(session['frozen'])}")
-    browser = status.get("browser") or {}
-    if not browser.get("listening"):
-        lines.append("Browser extension: server not running (see `warden doctor`)")
-    elif browser.get("connected"):
-        lines.append("Browser extension: connected")
-    else:
-        lines.append("Browser extension: not connected")
-    return "\n".join(lines)
-
-
-def waybar(status: dict[str, Any] | None) -> dict[str, str]:
-    """One Waybar module state: ``text``, ``tooltip`` and ``class`` (off, idle, active,
-    offtask)."""
-    if status is None:
-        return {"text": "Warden off", "tooltip": "The warden daemon is not running", "class": "off"}
-    session = status.get("session")
-    if session is None:
-        return {"text": "", "tooltip": "Warden: no session", "class": "idle"}
-    task = session["task"] if len(session["task"]) <= 24 else session["task"][:23] + "…"
-    offtask = bool(session.get("offtask"))
-    tooltip = f'"{session["task"]}" until {_clock(session["ends_at"])}'
-    if status.get("dry_run"):
-        tooltip += " (dry run)"
-    return {
-        "text": f"{_minutes(session['remaining_s'])} · {task}",
-        "tooltip": tooltip,
-        "class": "offtask" if offtask else "active",
-    }
-
-
-def _minutes(seconds: float) -> str:
-    minutes = max(0, round(seconds / 60))
-    return f"{minutes} min" if minutes < 60 else f"{minutes // 60}h{minutes % 60:02d}"
-
-
-def _clock(ts: float) -> str:
-    return datetime.fromtimestamp(ts).strftime("%H:%M")
 
 
 # --- doctor -------------------------------------------------------------------------------
@@ -325,7 +270,7 @@ def doctor_lines(
         session = status.get("session")
         out = [f"daemon: running (pid {status.get('pid')}) on {socket_path}"]
         if session:
-            out.append(f'session: "{session["task"]}", {_minutes(session["remaining_s"])} left')
+            out.append(f'session: "{session["task"]}", {minutes_text(session["remaining_s"])} left')
         else:
             out.append("session: none")
         return out
