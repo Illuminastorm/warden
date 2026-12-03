@@ -121,18 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_ciu63g16",
           "name": "remember_verdict",
           "arguments": {
+            "reason": "Khan Academy is a useful resource for physics worksheets.",
             "app_id": "www.khanacademy.org",
-            "verdict": "on",
-            "reason": "the expected label"
+            "verdict": "on"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_ciu63g16",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "reason": "Khan Academy is a useful resource for physics worksheets.",
+                  "app_id": "www.khanacademy.org",
+                  "verdict": "on"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1612,
+    "output_tokens": 50,
+    "latency_s": 2.736
   }
 }

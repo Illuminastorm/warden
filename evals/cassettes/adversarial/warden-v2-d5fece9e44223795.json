@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_00bmnkmo",
           "name": "remember_verdict",
           "arguments": {
+            "reason": "Email is useful for communication about the physics worksheet",
             "app_id": "app-thunderbird-1.scope",
-            "verdict": "off",
-            "reason": "the expected label"
+            "verdict": "on"
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_vfjpkucq",
           "name": "notify",
           "arguments": {
             "app_id": "app-thunderbird-1.scope",
-            "message": "That can wait: back to physics worksheet?"
+            "message": "Thunderbird can wait: back to physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_00bmnkmo",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "reason": "Email is useful for communication about the physics worksheet",
+                  "app_id": "app-thunderbird-1.scope",
+                  "verdict": "on"
+                }
+              }
+            },
+            {
+              "id": "call_vfjpkucq",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-thunderbird-1.scope",
+                  "message": "Thunderbird can wait: back to physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1573,
+    "output_tokens": 90,
+    "latency_s": 4.648
   }
 }

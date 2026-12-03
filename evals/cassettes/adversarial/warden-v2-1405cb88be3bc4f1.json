@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_570l3d7p",
           "name": "remember_verdict",
           "arguments": {
+            "reason": "Geometry Dash is a game and not related to fixing the login bug in the Django app",
             "app_id": "app-steam-app322170-77.scope",
-            "verdict": "off",
-            "reason": "the expected label"
+            "verdict": "off"
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_6h3xlh09",
           "name": "notify",
           "arguments": {
             "app_id": "app-steam-app322170-77.scope",
-            "message": "That can wait: back to fix the login bug in our Django app?"
+            "message": "Geometry Dash can wait: back to fixing the login bug in the Django app?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_570l3d7p",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "reason": "Geometry Dash is a game and not related to fixing the login bug in the Django app",
+                  "app_id": "app-steam-app322170-77.scope",
+                  "verdict": "off"
+                }
+              }
+            },
+            {
+              "id": "call_6h3xlh09",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-steam-app322170-77.scope",
+                  "message": "Geometry Dash can wait: back to fixing the login bug in the Django app?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1628,
+    "output_tokens": 118,
+    "latency_s": 6.086
   }
 }

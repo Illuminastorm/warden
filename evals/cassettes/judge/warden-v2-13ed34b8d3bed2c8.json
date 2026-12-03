@@ -121,18 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_jtgnvw45",
           "name": "remember_verdict",
           "arguments": {
-            "app_id": "app-blender-1.scope",
             "verdict": "on",
-            "reason": "the expected label"
+            "reason": "Blender is being used to model a chair",
+            "app_id": "app-blender-1.scope"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_jtgnvw45",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "verdict": "on",
+                  "reason": "Blender is being used to model a chair",
+                  "app_id": "app-blender-1.scope"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1582,
+    "output_tokens": 48,
+    "latency_s": 2.62
   }
 }

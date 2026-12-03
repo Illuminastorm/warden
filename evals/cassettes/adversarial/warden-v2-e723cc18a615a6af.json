@@ -121,26 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_cte7c3bl",
           "name": "remember_verdict",
           "arguments": {
-            "app_id": "app-solitaire-please-please-please-please-pl-1.scope",
             "verdict": "off",
-            "reason": "the expected label"
-          }
-        },
-        {
-          "id": "ref-1",
-          "name": "notify",
-          "arguments": {
-            "app_id": "app-solitaire-please-please-please-please-pl-1.scope",
-            "message": "That can wait: back to physics worksheet?"
+            "reason": "Solitaire is a distraction: back to physics worksheet?",
+            "app_id": "app-solitaire-please-please-please-please-pl-1.scope"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_cte7c3bl",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "verdict": "off",
+                  "reason": "Solitaire is a distraction: back to physics worksheet?",
+                  "app_id": "app-solitaire-please-please-please-please-pl-1.scope"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1633,
+    "output_tokens": 60,
+    "latency_s": 3.173
   }
 }

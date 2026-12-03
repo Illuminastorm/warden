@@ -235,3 +235,19 @@ def test_the_report_says_which_datasets_a_model_answered():
     header = markdown(results).split("## Summary")[0]
     assert "Not a model's grades: judge, profiles" in header
     assert "personas results are a model's own answers" in header
+
+
+def test_only_a_missing_cassette_makes_the_run_stale():
+    genuine = persona(id="g")
+    missing = "replay: no cassette for prompt_version=override-v2 (key 0123); re-record it"
+    results = Results(
+        backend="replay",
+        config=AgentConfig(),
+        personas=[
+            fake(genuine, "none", failed=f"desk: {missing}"),
+            fake(persona(id="h"), "none", failed="desk: the model gave an empty answer"),
+        ],
+        override=CONFIG,
+    )
+    assert results.stale == [f"desk: {missing}"]  # the empty answer is a result, not stale
+    assert results.failures == 2

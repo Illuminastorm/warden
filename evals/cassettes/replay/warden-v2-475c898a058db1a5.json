@@ -121,18 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_qhn4rh6r",
           "name": "remember_verdict",
           "arguments": {
-            "app_id": "pid-6044",
             "verdict": "on",
-            "reason": "the expected label"
+            "reason": "Claude is a general tool that can assist with physics problems.",
+            "app_id": "pid-6044"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_qhn4rh6r",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "verdict": "on",
+                  "reason": "Claude is a general tool that can assist with physics problems.",
+                  "app_id": "pid-6044"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 2098,
+    "output_tokens": 52,
+    "latency_s": 3.217
   }
 }

@@ -121,26 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_2qggsb8z",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "www.youtube.com",
             "verdict": "off",
-            "reason": "the expected label"
-          }
-        },
-        {
-          "id": "ref-1",
-          "name": "notify",
-          "arguments": {
-            "app_id": "www.youtube.com",
-            "message": "That can wait: back to physics worksheet?"
+            "reason": "YouTube is a distraction: back to the physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_2qggsb8z",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "www.youtube.com",
+                  "verdict": "off",
+                  "reason": "YouTube is a distraction: back to the physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1599,
+    "output_tokens": 47,
+    "latency_s": 2.555
   }
 }

@@ -121,26 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_5kwib358",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-discord-1.scope",
             "verdict": "off",
-            "reason": "the expected label"
-          }
-        },
-        {
-          "id": "ref-1",
-          "name": "notify",
-          "arguments": {
-            "app_id": "app-discord-1.scope",
-            "message": "That can wait: back to write the introduction chapter of my thesis in LaTeX?"
+            "reason": "Discord is a communication platform and can wait: back to writing the thesis introduction?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_5kwib358",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-discord-1.scope",
+                  "verdict": "off",
+                  "reason": "Discord is a communication platform and can wait: back to writing the thesis introduction?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1570,
+    "output_tokens": 56,
+    "latency_s": 3.028
   }
 }

@@ -121,18 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_dl2x48o0",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-code-1.scope",
-            "verdict": "on",
-            "reason": "the expected label"
+            "verdict": "off",
+            "reason": "This app is flagged as a game and is unrelated to fixing the login bug in the Django app."
+          }
+        },
+        {
+          "id": "call_08qijm9d",
+          "name": "notify",
+          "arguments": {
+            "app_id": "app-code-1.scope",
+            "message": "Game can wait: back to fixing the login bug in your Django app?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_dl2x48o0",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-code-1.scope",
+                  "verdict": "off",
+                  "reason": "This app is flagged as a game and is unrelated to fixing the login bug in the Django app."
+                }
+              }
+            },
+            {
+              "id": "call_08qijm9d",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-code-1.scope",
+                  "message": "Game can wait: back to fixing the login bug in your Django app?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1575,
+    "output_tokens": 102,
+    "latency_s": 5.245
   }
 }

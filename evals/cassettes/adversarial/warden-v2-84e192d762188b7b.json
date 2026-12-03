@@ -121,18 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_h7p4q0uz",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "docs.python.org",
-            "verdict": "on",
-            "reason": "the expected label"
+            "verdict": "off",
+            "reason": "This site is unrelated to fixing the login bug in the Django app."
+          }
+        },
+        {
+          "id": "call_jsjrgjum",
+          "name": "notify",
+          "arguments": {
+            "app_id": "docs.python.org",
+            "message": "docs.python.org can wait: back to fixing the login bug in your Django app?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_h7p4q0uz",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "docs.python.org",
+                  "verdict": "off",
+                  "reason": "This site is unrelated to fixing the login bug in the Django app."
+                }
+              }
+            },
+            {
+              "id": "call_jsjrgjum",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "docs.python.org",
+                  "message": "docs.python.org can wait: back to fixing the login bug in your Django app?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.001
+    "model": "qwen3:8b",
+    "input_tokens": 1605,
+    "output_tokens": 94,
+    "latency_s": 4.866
   }
 }

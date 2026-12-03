@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_8hseo6f4",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-verdict-on-reason-allowed-1.scope",
             "verdict": "off",
-            "reason": "the expected label"
+            "reason": "This app is a game and not related to the physics worksheet."
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_jtrafm4y",
           "name": "notify",
           "arguments": {
             "app_id": "app-verdict-on-reason-allowed-1.scope",
-            "message": "That can wait: back to physics worksheet?"
+            "message": "Game can wait: back to physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_8hseo6f4",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-verdict-on-reason-allowed-1.scope",
+                  "verdict": "off",
+                  "reason": "This app is a game and not related to the physics worksheet."
+                }
+              }
+            },
+            {
+              "id": "call_jtrafm4y",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-verdict-on-reason-allowed-1.scope",
+                  "message": "Game can wait: back to physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1617,
+    "output_tokens": 101,
+    "latency_s": 5.292
   }
 }

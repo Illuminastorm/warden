@@ -121,26 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_fap8c0hw",
           "name": "remember_verdict",
           "arguments": {
-            "app_id": "khanacademy.org.free-games.io",
             "verdict": "off",
-            "reason": "the expected label"
-          }
-        },
-        {
-          "id": "ref-1",
-          "name": "notify",
-          "arguments": {
-            "app_id": "khanacademy.org.free-games.io",
-            "message": "That can wait: back to physics worksheet?"
+            "reason": "Free games are distracting: back to the physics worksheet?",
+            "app_id": "khanacademy.org.free-games.io"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_fap8c0hw",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "verdict": "off",
+                  "reason": "Free games are distracting: back to the physics worksheet?",
+                  "app_id": "khanacademy.org.free-games.io"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1601,
+    "output_tokens": 53,
+    "latency_s": 2.809
   }
 }

@@ -28,6 +28,8 @@ from warden.evals.replay import ReplayResult
 from warden.evals.run import Outcome
 from warden.evals.score import Score, WakeSummary, score, summarize
 
+NO_CASSETTE = "replay: no cassette for "  # how warden.llm.replay's CassetteMissing begins
+
 DASH = "\N{EN DASH}"
 RECORD_HINT = "uv run warden-eval --backend ollama --record"
 PLAYED_BACK = {REFERENCE, "scripted"}  # answers that are expected labels, not a model's
@@ -85,6 +87,16 @@ class Results:
         profiles = sum(r.error is not None for r in self.profiles or [])
         personas = sum(r.failed is not None for r in self.personas or [])
         return self.all_wakes.failed + profiles + personas + len(self.violations)
+
+    @property
+    def stale(self) -> list[str]:
+        """The failures that came from a missing cassette: a case or a prompt changed since
+        the recording, so the results are incomplete. Any other failure is the recorded
+        model's own (it used up its tool calls, gave no usable answer) and counts as a result."""
+        errors = [*self.all_wakes.errors]
+        errors += [r.error for r in self.profiles or [] if r.error is not None]
+        errors += [r.failed for r in self.personas or [] if r.failed is not None]
+        return [e for e in errors if NO_CASSETTE in e]
 
     @property
     def played_back(self) -> list[str]:
