@@ -6,6 +6,7 @@
     warden status [--json|--waybar]
     warden doctor                    what works on this desktop, and what doesn't
     warden record [DIR] [--session ID]   dump a session as a replayable recording
+    warden thaw-all                  thaw everything Warden froze (the unit's ExecStopPost)
 
 Every command but ``daemon``, ``doctor`` and ``record`` talks to the daemon over the
 control socket (``warden.control``). ``status --waybar`` always prints one JSON line for a
@@ -92,6 +93,9 @@ def _parser() -> argparse.ArgumentParser:
     record.add_argument("dir", nargs="?", type=Path, help="a new or empty directory")
     record.add_argument("--session", help="session id or its first characters (default: last)")
     record.set_defaults(run=cmd_record)
+
+    thaw = sub.add_parser("thaw-all", help="thaw everything Warden froze")
+    thaw.set_defaults(run=cmd_thaw_all)
     return parser
 
 
@@ -492,6 +496,22 @@ def cmd_record(args: argparse.Namespace, socket_path: Path) -> int:
     )
     print("It holds window and tab titles: read it before sharing or committing it.")
     return 0
+
+
+# --- thaw-all -----------------------------------------------------------------------------
+
+
+def cmd_thaw_all(args: argparse.Namespace, socket_path: Path) -> int:
+    """Thaw every app in the freeze ledger: the service's ``ExecStopPost``, a backstop for
+    a daemon that died before it could thaw them itself."""
+    from warden.actuators import thaw_all
+
+    results = asyncio.run(thaw_all())
+    if not results:
+        print("Nothing is frozen by Warden.")
+    for result in results:
+        print(f"{'thawed' if result.ok else 'could not thaw'} {result.app_id}: {result.detail}")
+    return 0 if all(result.ok for result in results) else 1
 
 
 if __name__ == "__main__":

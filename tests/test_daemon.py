@@ -2,6 +2,7 @@
 browser, logging into a real SQLite store in a temp dir. No desktop is touched."""
 
 import asyncio
+import json
 import shutil
 import tempfile
 from collections.abc import AsyncIterator, Iterator
@@ -9,11 +10,12 @@ from pathlib import Path
 
 import pytest
 
+from warden.actuators import Host
 from warden.adapters.base import FocusAdapter, FocusEvent
 from warden.config import Config, DaemonConfig
 from warden.control import ControlError, request
 from warden.daemon import Daemon, SessionError
-from warden.models import BrowserTab, ProcInfo
+from warden.models import Action, BrowserTab, ProcInfo, Verdict
 from warden.sensors.procs import load_fixture
 from warden.store import Store
 
@@ -68,6 +70,11 @@ class FakeBrowser:
     def __init__(self) -> None:
         self.latest: BrowserTab | None = None
         self.queue: asyncio.Queue[BrowserTab] = asyncio.Queue()
+        self.sent: list[tuple[Action, str]] = []
+
+    async def send_action(self, action: Action, task: str) -> bool:
+        self.sent.append((action, task))
+        return True
 
     @property
     def connected(self) -> int:
@@ -76,6 +83,36 @@ class FakeBrowser:
     async def events(self) -> AsyncIterator[BrowserTab]:
         while True:
             yield await self.queue.get()
+
+
+class FakeHost(Host):
+    """Fixture pids are all alive and none is protected; commands and signals are recorded."""
+
+    def __init__(self, ledger: Path) -> None:
+        super().__init__(ledger=ledger)
+        self.commands: list[list[str]] = []
+        self.signals: list[tuple[int, int]] = []
+        self.answer = ""
+
+    async def run(self, argv: list[str], timeout: float) -> tuple[int, str]:
+        self.commands.append(argv)
+        return 0, self.answer if argv[0] == "notify-send" else ""
+
+    def signal(self, pid: int, sig: int) -> bool:
+        self.signals.append((pid, sig))
+        return True
+
+    def alive(self, pid: int) -> bool:
+        return True
+
+    def protected(self, target) -> bool:
+        return False
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(0)
+
+    def verbs(self) -> list[tuple[str, str]]:
+        return [(c[2], c[-1]) for c in self.commands if c[0] == "systemctl"]
 
 
 @pytest.fixture
@@ -98,12 +135,14 @@ class Rig:
         self.focus = FakeFocus()
         self.browser = FakeBrowser()
         self.store = store
+        self.host = FakeHost(short_dir / "frozen.json")
         kwargs = {
             "socket_path": short_dir / "warden.sock",
             "sense": self.sense,
             "focus_detect": lambda: self.focus,
             "browser": self.browser,
             "clock": self.clock,
+            "host": self.host,
             "autotick": False,
         }
         kwargs.update(daemon_kwargs)
@@ -125,9 +164,13 @@ def kinds(triggers) -> list[tuple[str, str | None]]:
     return [(t.kind, t.app_id) for t in triggers]
 
 
-async def settle() -> None:
-    for _ in range(5):
-        await asyncio.sleep(0)
+async def until(condition, timeout: float = 2.0) -> None:
+    """Wait for background tasks (and the store's worker threads) to make ``condition`` true."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not condition():
+        assert loop.time() < deadline, "timed out waiting"
+        await asyncio.sleep(0.005)
 
 
 # --- no session, no sensing -----------------------------------------------------------------
@@ -172,7 +215,7 @@ async def test_focus_events_are_logged_redacted_and_move_the_focus(rig):
     rig.focus.queue.put_nowait(
         FocusEvent(pid=4451, title="Mail - jane@example.com", ts=rig.clock.now)
     )
-    await settle()
+    await until(lambda: rig.store.events(state.session_id))
     [event] = rig.store.events(state.session_id)
     assert event.kind == "focus"
     assert event.data["pid"] == 4451
@@ -327,8 +370,9 @@ async def test_a_changed_table_is_logged_at_once(rig):
     await rig.tick()
     rig.sense.use("browser")
     await rig.tick()  # Chromium appears
-    rig.focus.queue.put_nowait(FocusEvent(pid=46469, title="t", ts=rig.clock.now))
-    await settle()
+    event = FocusEvent(pid=46469, title="t", ts=rig.clock.now)
+    rig.focus.queue.put_nowait(event)
+    await until(lambda: rig.daemon._session is not None and rig.daemon._session.focus == event)
     await rig.tick()  # focus moves
     times = [s.ts - T0 for s in rig.store.snapshots(state.session_id)]
     assert times == [2, 6, 8]
@@ -370,8 +414,7 @@ async def test_a_failing_focus_adapter_is_dropped(store, short_dir, caplog):
 
     r = Rig(store, short_dir, focus_detect=Broken)
     await r.daemon.start_session("t", 45)
-    await settle()
-    assert "carrying on without focus" in caplog.text
+    await until(lambda: "carrying on without focus" in caplog.text)
     assert kinds(await r.tick()) == [("session_start", None)]
     await r.daemon.shutdown()
 
@@ -476,3 +519,139 @@ async def test_a_second_daemon_on_the_same_socket_refuses_to_start(store, short_
     finally:
         first.daemon.stop()
         await asyncio.wait_for(runner, 2)
+
+
+# --- verdicts, the policy and actions (Chunk 8) -----------------------------------------------
+
+STEAM = r"app-Hyprland-gtk\x2dlaunch-a2d6895d.scope"
+GAME = "app-steam-app322170-42266.scope"
+
+
+def verdict(key: str, kind: str = "off", *, ts: float = T0, scope: str = "app") -> Verdict:
+    return Verdict(app_id=key, ts=ts, verdict=kind, reason="test", source="agent", scope=scope)
+
+
+async def run_for(rig: Rig, seconds: float) -> None:
+    for _ in range(int(seconds / 2)):
+        await rig.tick()
+    await rig.daemon.drain()
+
+
+def done(rig: Rig, session_id: str) -> list[tuple[str, str | None, bool, bool]]:
+    """(kind, app_id, dry_run, ok) of each logged action."""
+    return [
+        (r.action.kind, r.action.app_id, r.dry_run, r.result["ok"])
+        for r in rig.store.actions(session_id)
+    ]
+
+
+async def test_an_off_verdict_climbs_the_ladder_in_a_dry_run(rig):
+    state = await rig.daemon.start_session("physics worksheet", 45)
+    await rig.tick()
+    assert await rig.daemon.add_verdict(verdict(STEAM, ts=rig.clock.now))
+    await run_for(rig, 130)
+    assert done(rig, state.session_id) == [
+        ("notify", STEAM, True, True),
+        ("warn", STEAM, True, True),
+        ("freeze", STEAM, True, True),
+    ]
+    assert rig.host.commands == [] and rig.host.signals == []  # a dry run touches nothing
+    [logged] = rig.store.verdicts(state.session_id)
+    assert logged.app_id == STEAM
+    record = rig.store.session(state.session_id)
+    assert record is not None
+    assert record.state.frozen == {STEAM}  # the policy's state is saved as it changes
+
+    await rig.daemon.stop_session()
+    assert done(rig, state.session_id)[-1] == ("thaw", STEAM, True, True)
+    record = rig.store.session(state.session_id)
+    assert record is not None
+    assert record.state.frozen == set()
+
+
+async def test_live_mode_freezes_and_thaws_on_stop(store, short_dir):
+    r = Rig(store, short_dir)
+    r.daemon.config = Config(dry_run=False)
+    state = await r.daemon.start_session("t", 45)
+    await r.tick()
+    await r.daemon.add_verdict(verdict(STEAM, ts=r.clock.now))
+    await run_for(r, 130)
+    assert (("freeze", STEAM)) in r.host.verbs()
+    assert [a[:3] for a in done(r, state.session_id)] == [
+        ("notify", STEAM, False),
+        ("warn", STEAM, False),
+        ("freeze", STEAM, False),
+    ]
+    await r.daemon.stop_session()
+    assert r.host.verbs()[-1] == ("thaw", STEAM)
+    assert not r.host.ledger.exists() or json.loads(r.host.ledger.read_text())["entries"] == []
+
+
+async def test_stopping_the_daemon_thaws_and_resets_the_ladder(store, short_dir):
+    r = Rig(store, short_dir)
+    r.daemon.config = Config(dry_run=False)
+    state = await r.daemon.start_session("t", 45)
+    await r.tick()
+    await r.daemon.add_verdict(verdict(STEAM, ts=r.clock.now))
+    await run_for(r, 130)
+    await r.daemon.shutdown()
+    assert r.host.verbs()[-1] == ("thaw", STEAM)
+    record = store.session(state.session_id)
+    assert record is not None
+    assert record.ended_at is None  # paused, not over
+    assert record.state.frozen == set()
+    assert STEAM not in record.state.ladder
+    assert STEAM not in record.state.offtask_since
+    assert record.state.strikes[STEAM] == 1  # the offence still counts
+
+
+async def test_a_confirmed_game_is_closed_instead_of_frozen(rig):
+    rig.sense.use("game")
+    state = await rig.daemon.start_session("t", 45)
+    await rig.tick()
+    await rig.daemon.add_verdict(verdict(GAME, ts=rig.clock.now))
+    await run_for(rig, 130)
+    assert [a[0] for a in done(rig, state.session_id)] == ["notify", "warn", "close"]
+
+
+async def test_an_unsure_verdict_asks_and_the_answer_becomes_a_verdict(store, short_dir):
+    r = Rig(store, short_dir)
+    r.daemon.config = Config(dry_run=False)
+    r.host.answer = "no\n"
+    state = await r.daemon.start_session("t", 45)
+    await r.tick()
+    await r.daemon.add_verdict(verdict(STEAM, "unsure", ts=r.clock.now))
+    await run_for(r, 2)
+    assert [a[0] for a in done(r, state.session_id)] == ["ask_user"]
+    ask = next(c for c in r.host.commands if c[0] == "notify-send")
+    assert any(arg.startswith("--action=no=") for arg in ask)
+    answers = [v for v in store.verdicts(state.session_id) if v.source == "user"]
+    assert [(v.app_id, v.verdict) for v in answers] == [(STEAM, "off")]
+    await run_for(r, 24)  # the user's "no" starts an off-task episode: notify after 20 s
+    assert [a[0] for a in done(r, state.session_id)] == ["ask_user", "notify"]
+
+
+async def test_a_website_gets_redirected_on_its_open_tab(store, short_dir):
+    r = Rig(store, short_dir)
+    r.daemon.config = Config(dry_run=False)
+    state = await r.daemon.start_session("essay", 45)
+    await r.tick()
+    await r.daemon.on_tab(tab("youtube.com", tab_id=42, ts=r.clock.now))
+    await r.daemon.add_verdict(verdict("youtube.com", ts=r.clock.now, scope="domain"))
+    await run_for(r, 130)
+    assert [a[0] for a in done(r, state.session_id)] == ["notify", "warn", "redirect_tab"]
+    [(action, task)] = r.browser.sent
+    assert (action.app_id, action.tab_id, task) == ("youtube.com", 42, "essay")
+
+
+async def test_a_website_out_of_sight_is_left_alone(rig):
+    state = await rig.daemon.start_session("essay", 45)
+    await rig.tick()
+    await rig.daemon.on_tab(tab("youtube.com", focused=False))
+    await rig.daemon.add_verdict(verdict("youtube.com", ts=rig.clock.now, scope="domain"))
+    await run_for(rig, 130)
+    assert done(rig, state.session_id) == []
+
+
+async def test_verdicts_between_sessions_are_refused(rig):
+    assert await rig.daemon.add_verdict(verdict(STEAM)) is False

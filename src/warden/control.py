@@ -74,10 +74,13 @@ class ControlServer:
             if await _alive(self.path):
                 raise ControlError(f"{self.path}: another warden daemon is already running")
             self.path.unlink()
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._server = await asyncio.start_unix_server(
-            self._client, path=str(self.path), limit=MAX_LINE
-        )
+        try:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._server = await asyncio.start_unix_server(
+                self._client, path=str(self.path), limit=MAX_LINE
+            )
+        except OSError as e:
+            raise ControlError(f"can't listen on {self.path}: {e}") from e
         os.chmod(self.path, 0o600)
         self._inode = self.path.stat().st_ino
 

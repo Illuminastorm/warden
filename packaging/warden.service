@@ -16,6 +16,8 @@ PartOf=graphical-session.target
 [Service]
 Type=exec
 ExecStart=%h/.local/bin/warden daemon
+# The daemon thaws what it froze as it stops; this catches a daemon that crashed first.
+ExecStopPost=%h/.local/bin/warden thaw-all
 Restart=on-failure
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1

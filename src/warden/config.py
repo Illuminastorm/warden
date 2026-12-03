@@ -52,6 +52,11 @@ written out as a file::
     snapshot_every_s = 10   # an unchanged app table is logged at most this often
     max_minutes = 480       # the longest session `warden start` accepts
 
+    [actions]               # how actions are carried out; read by warden.actuators (Chunk 8)
+    kill_after_s = 10       # close sends SIGTERM and waits this long for the app to quit...
+    allow_kill = false      # ...then SIGKILLs what is left, only if this is true
+    ask_timeout_s = 60      # how long an ask_user notification waits for an answer
+
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
 (``tests/test_config.py`` checks the example against the defaults).
@@ -170,6 +175,15 @@ class DaemonConfig(_Section):
     max_minutes: int = Field(default=480, ge=1)
 
 
+class ActionsConfig(_Section):
+    """How actions are carried out (BUILD_PLAN Chunk 8). Whether they are at all is
+    ``dry_run``."""
+
+    kill_after_s: float = Field(default=10.0, ge=0)
+    allow_kill: bool = False
+    ask_timeout_s: float = Field(default=60.0, gt=0)
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
@@ -177,6 +191,7 @@ class Config(_Section):
     browser: BrowserConfig = Field(default_factory=BrowserConfig)
     triggers: TriggersConfig = Field(default_factory=TriggersConfig)
     daemon: DaemonConfig = Field(default_factory=DaemonConfig)
+    actions: ActionsConfig = Field(default_factory=ActionsConfig)
 
 
 def default_config_path() -> Path:

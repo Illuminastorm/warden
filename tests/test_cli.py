@@ -353,6 +353,48 @@ def test_the_systemd_unit_runs_the_daemon_with_the_session():
     assert "PartOf=graphical-session.target" in unit
 
 
+def test_the_systemd_unit_thaws_after_the_daemon_stops():
+    unit = (REPO / "packaging" / "warden.service").read_text()
+    assert "ExecStopPost=%h/.local/bin/warden thaw-all" in unit
+
+
+def test_thaw_all_with_nothing_frozen(capsys):
+    assert main(["thaw-all"]) == 0
+    assert "Nothing is frozen by Warden" in capsys.readouterr().out
+
+
+def test_thaw_all_continues_what_warden_stopped(capsys):
+    import signal
+    import subprocess
+    import time
+
+    from warden import actuators
+
+    child = subprocess.Popen(["sleep", "30"])  # our own child: the only thing touched
+    try:
+        child.send_signal(signal.SIGSTOP)
+        stat = Path(f"/proc/{child.pid}/stat")
+        for _ in range(100):
+            if stat.read_text().rsplit(")", 1)[1].split()[0] == "T":
+                break
+            time.sleep(0.01)
+        actuators._add(
+            actuators.default_ledger_path(),
+            {"app_id": "pid-test", "method": "signal", "pids": [child.pid]},
+        )
+        assert main(["thaw-all"]) == 0
+        assert "thawed pid-test" in capsys.readouterr().out
+        for _ in range(100):
+            if stat.read_text().rsplit(")", 1)[1].split()[0] != "T":
+                break
+            time.sleep(0.01)
+        assert stat.read_text().rsplit(")", 1)[1].split()[0] != "T"  # running or sleeping
+        assert actuators._load(actuators.default_ledger_path()) == []
+    finally:
+        child.kill()
+        child.wait()
+
+
 def test_warden_is_a_console_script():
     project = tomllib.loads((REPO / "pyproject.toml").read_text())
     assert project["project"]["scripts"]["warden"] == "warden.cli:main"

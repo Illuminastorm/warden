@@ -74,6 +74,8 @@ def test_documented_defaults_match_the_code() -> None:
         pytest.param("[triggers]\nsmoothing_s = -1", "smoothing_s", id="negative-smoothing"),
         pytest.param("[daemon]\ntick_s = 0", "tick_s", id="zero-tick"),
         pytest.param("[daemon]\nmax_minutes = 0", "max_minutes", id="zero-max-minutes"),
+        pytest.param("[actions]\nallow_kill = 1", "allow_kill", id="int-for-bool"),
+        pytest.param("[actions]\nask_timeout_s = 0", "ask_timeout_s", id="zero-ask-timeout"),
         pytest.param("dry_run =", "Invalid", id="not-toml"),
     ],
 )

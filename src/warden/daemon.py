@@ -1,10 +1,11 @@
-"""Asyncio main loop: sense, build, diff, dispatch (Chunk 6).
+"""Asyncio main loop: sense, build, diff, dispatch (Chunk 6; actions from Chunk 8).
 
 ``Daemon(config, store).run()`` is what ``warden daemon`` (the systemd user service) runs.
 It serves the control socket (``warden.control``) and the browser extension's server
 (``warden.browser``), and while a session is running it ticks every ``[daemon] tick_s``:
 
-    sense (procs + GPU) → apptable.build → smooth → diff → dispatch
+    sense (procs + GPU) → apptable.build → smooth → diff → log triggers → policy.step
+    → actions, carried out in order by a worker through warden.actuators (dry_run gated)
 
 Between sessions nothing is sensed: no snapshots, no focus adapter, and tab reports from
 the extension are dropped (the server stays up so the extension stays connected).
@@ -16,8 +17,13 @@ gives one ``session_start`` trigger, after which its apps count as seen. It ends
 time is up or with ``stop_session`` (``warden stop``), which is logged as an
 ``end_session`` override when it comes before the planned end.
 
-Dispatch, for now, logs each trigger: the policy and actuators (Chunk 8) and the agent
-(Chunk 13) hook in at ``_dispatch``.
+Verdicts come in through ``add_verdict`` (the agent, Chunk 13, and the user's answers to
+``ask_user``) and are handed to ``policy.step`` at the next tick, with the apps present now
+(plus the focused tab's domain) and the confirmed games (a Steam app id or gamescope among
+an app's markers). Each action's ``ActionResult`` is logged with it. A ``redirect_tab`` gets
+the id of the open tab on its domain. When a session ends, and when the daemon stops,
+everything Warden froze is thawed (and the ledger emptied, ``actuators.thaw_all``); on a
+stop the thawed apps' episodes end too, so a resumed session starts their ladder afresh.
 
 Logging: each focus event (title redacted) and tab report (``redact_tab``) is logged as an
 adapter event, each trigger as a trigger, and the *raw* app table as a snapshot whenever
@@ -45,12 +51,24 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
+from warden import policy
+from warden.actuators import Host, execute, thaw_all
 from warden.adapters.base import FocusAdapter, FocusEvent, detect
 from warden.apptable import build, diff, focused_app, smooth, tab_trigger
 from warden.browser import BrowserServer, resolve_token
 from warden.config import Config
 from warden.control import ControlServer, default_socket_path
-from warden.models import AppTable, BrowserTab, ProcInfo, SessionState, TaskProfile, Trigger
+from warden.models import (
+    Action,
+    App,
+    AppTable,
+    BrowserTab,
+    ProcInfo,
+    SessionState,
+    TaskProfile,
+    Trigger,
+    Verdict,
+)
 from warden.redact import redact, redact_tab
 from warden.store import Store
 
@@ -72,6 +90,8 @@ class TabSource(Protocol):
     def connected(self) -> int: ...
 
     def events(self) -> AsyncIterator[BrowserTab]: ...
+
+    async def send_action(self, action: Action, task: str) -> bool: ...
 
 
 class SessionError(Exception):
@@ -101,6 +121,9 @@ class _Session:
     prev: AppTable | None = None  # the last smoothed table
     table: AppTable | None = None  # the last raw table
     last_tab: BrowserTab | None = None  # the last tab reported while focused
+    tab_now: BrowserTab | None = None  # the last tab reported
+    pending: list[Verdict] = field(default_factory=list)  # for the next policy step
+    actions: asyncio.Queue[Action] = field(default_factory=asyncio.Queue)
     triggers: int = 0
     logged_at: float | None = None
     logged_key: tuple[frozenset[str], str | None] | None = None
@@ -112,8 +135,8 @@ class Daemon:
 
     The keyword arguments let tests stand in for the machine: the control socket's path,
     how to sense (default ``live_sense()``), how to find a focus adapter, the browser
-    server (``"auto"``: start one from the config; None: none), the clock and sleep, and
-    ``autotick=False`` to drive ``tick()`` by hand.
+    server (``"auto"``: start one from the config; None: none), the clock and sleep, the
+    ``actuators.Host`` actions run on, and ``autotick=False`` to drive ``tick()`` by hand.
     """
 
     def __init__(
@@ -127,6 +150,7 @@ class Daemon:
         browser: TabSource | Literal["auto"] | None = "auto",
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        host: Host | None = None,
         autotick: bool = True,
     ) -> None:
         self.config = config
@@ -140,6 +164,7 @@ class Daemon:
         self._clock = clock
         self._sleep = sleep
         self._autotick = autotick
+        self._host = Host() if host is None else host
         self._session: _Session | None = None
         self._stopping = asyncio.Event()
         self._browser_task: asyncio.Task[None] | None = None
@@ -173,11 +198,15 @@ class Daemon:
         self._stopping.set()
 
     async def shutdown(self) -> None:
-        """Stop sensing without ending the session, so a restart can resume it."""
+        """Stop sensing and thaw everything, without ending the session, so a restart can
+        resume it."""
         session, self._session = self._session, None
         if session is not None:
             await _cancel(session.tasks)
+            await self._release(session)
             log.info("daemon stopping; session %s left to resume", session.state.session_id)
+        else:
+            await self._thaw_leftovers(None)
 
     # --- sessions -------------------------------------------------------------------------
 
@@ -248,8 +277,11 @@ class Daemon:
             session.adapter = adapter.name
             session.tasks.append(asyncio.create_task(self._focus_loop(session, adapter)))
         latest = self._browser.latest if self._browser is not None else None
-        if latest is not None and latest.focused:
-            session.last_tab = redact_tab(latest)
+        if latest is not None:
+            session.tab_now = redact_tab(latest)
+            if latest.focused:
+                session.last_tab = session.tab_now
+        session.tasks.append(asyncio.create_task(self._action_worker(session)))
         if self._autotick:
             session.tasks.append(asyncio.create_task(self._session_loop(session)))
 
@@ -259,6 +291,7 @@ class Daemon:
         self._session = None
         current = asyncio.current_task()
         await _cancel([t for t in session.tasks if t is not current])
+        await self._release(session)
         state = session.state
         await self._store("end_session", state.session_id, ts=ts)
         if by_user and ts < state.ends_at:
@@ -314,6 +347,7 @@ class Daemon:
         session.prev, session.table = cur, raw
         await self._log_snapshot(session, raw, now, force=bool(triggers))
         await self._dispatch(session, triggers)
+        await self._step(session, triggers, raw, now)
         return triggers
 
     def _sense_or_live(self) -> tuple[list[ProcInfo], dict[int, float | None]]:
@@ -340,10 +374,157 @@ class Daemon:
             await self._store("log_snapshot", session.state.session_id, raw)
 
     async def _dispatch(self, session: _Session, triggers: list[Trigger]) -> None:
-        """Hand a tick's triggers on. For now they are logged; Chunks 8 and 13 hook in here."""
+        """Log triggers. The agent (Chunk 13) hooks in here."""
         for trigger in triggers:
             session.triggers += 1
             await self._store("log_trigger", session.state.session_id, trigger)
+
+    # --- verdicts and actions ---------------------------------------------------------------
+
+    async def add_verdict(self, verdict: Verdict) -> bool:
+        """A verdict for the next policy step (logged now). False between sessions."""
+        session = self._session
+        if session is None:
+            return False
+        session.pending.append(verdict)
+        await self._store("log_verdict", session.state.session_id, verdict)
+        return True
+
+    async def drain(self) -> None:
+        """Wait until every queued action has been carried out (for tests)."""
+        if self._session is not None:
+            await self._session.actions.join()
+
+    async def _step(
+        self, session: _Session, triggers: list[Trigger], raw: AppTable, now: float
+    ) -> None:
+        verdicts, session.pending = session.pending, []
+        present = {app.app_id for app in raw.apps}
+        tab = session.tab_now
+        if tab is not None and tab.focused and tab.domain:
+            present.add(tab.domain)
+        games = {app.app_id for app in raw.apps if _confirmed_game(app)}
+        state, actions = policy.step(
+            session.state,
+            verdicts,
+            triggers,
+            now,
+            config=self.config.escalation,
+            games=games,
+            present=present,
+        )
+        if state != session.state:
+            session.state = state
+            await self._store("log_session", state)
+        for action in actions:
+            session.actions.put_nowait(action)
+
+    async def _action_worker(self, session: _Session) -> None:
+        while True:
+            action = await session.actions.get()
+            try:
+                await self._carry_out(session, action)
+            except Exception:
+                self._failed("action", "carrying out an action failed; no action taken")
+            finally:
+                session.actions.task_done()
+
+    async def _carry_out(self, session: _Session, action: Action) -> None:
+        if action.kind == "redirect_tab" and action.tab_id is None:
+            tab = next(
+                (t for t in (session.tab_now, session.last_tab) if t and t.domain == action.app_id),
+                None,
+            )
+            if tab is not None:
+                action = action.model_copy(update={"tab_id": tab.tab_id})
+        now = self._clock()
+        table = session.table or AppTable(ts=now, apps=[])
+        result = await execute(
+            action,
+            table,
+            self.config.dry_run,
+            state=session.state,
+            now=now,
+            config=self.config.actions,
+            browser=self._browser,
+            host=self._host,
+        )
+        await self._store(
+            "log_action",
+            session.state.session_id,
+            action,
+            ts=now,
+            dry_run=self.config.dry_run,
+            result=result,
+        )
+        if result.answer is not None and action.app_id is not None:
+            held = session.state.verdicts.get(action.app_id)
+            yes = result.answer == "yes"
+            await self.add_verdict(
+                Verdict(
+                    app_id=action.app_id,
+                    ts=self._clock(),
+                    verdict="on" if yes else "off",
+                    reason=f"you said it {'is' if yes else 'is not'} part of your task",
+                    source="user",
+                    scope=held.scope if held is not None else "app",
+                )
+            )
+
+    async def _release(self, session: _Session) -> None:
+        """Thaw everything frozen in this session, and anything else Warden froze; the
+        thawed keys' episodes end."""
+        state = session.state
+        now = self._clock()
+        table = session.table or AppTable(ts=now, apps=[])
+        for key in sorted(state.frozen):
+            thaw = Action(kind="thaw", app_id=key)
+            try:
+                result = await execute(thaw, table, self.config.dry_run, host=self._host)
+            except Exception:
+                self._failed("thaw", f"thawing {key} failed")
+                continue
+            await self._store(
+                "log_action",
+                state.session_id,
+                thaw,
+                ts=now,
+                dry_run=self.config.dry_run,
+                result=result,
+            )
+        await self._thaw_leftovers(state.session_id)
+        if state.frozen:
+            keys = state.frozen
+            session.state = state.model_copy(
+                update={
+                    "frozen": set(),
+                    "ladder": {k: v for k, v in state.ladder.items() if k not in keys},
+                    "offtask_since": {
+                        k: v for k, v in state.offtask_since.items() if k not in keys
+                    },
+                }
+            )
+            await self._store("log_session", session.state)
+
+    async def _thaw_leftovers(self, session_id: str | None) -> None:
+        """Thaw whatever is still in the freeze ledger (always for real: it only holds real
+        freezes, perhaps from an earlier run)."""
+        try:
+            results = await thaw_all(host=self._host)
+        except Exception:
+            self._failed("thaw_all", "thawing Warden's leftover freezes failed")
+            return
+        for result in results:
+            log.info("thawed %s, left frozen by Warden", result.app_id)
+            if session_id is not None:
+                await self._store(
+                    "log_action",
+                    session_id,
+                    Action(kind="thaw", app_id=result.app_id),
+                    ts=self._clock(),
+                    dry_run=False,
+                    result=result,
+                )
 
     # --- focus and tabs ---------------------------------------------------------------------
 
@@ -381,6 +562,7 @@ class Daemon:
         if session is None:
             return
         tab = redact_tab(tab)
+        session.tab_now = tab
         await self._store("log_event", session.state.session_id, "browser_tab", tab, ts=tab.ts)
         if not tab.focused:
             return
@@ -503,6 +685,11 @@ class Daemon:
         if last is None or now - last >= _FAILURE_LOG_EVERY_S:
             self._failures[what] = now
             log.exception(message)
+
+
+def _confirmed_game(app: App) -> bool:
+    """A game for sure: Steam launched it as one, or it runs under gamescope."""
+    return any(m.startswith("steam_app_id=") or m == "gamescope" for m in app.game_markers)
 
 
 def _clean_task(task: object) -> str:
