@@ -5,7 +5,7 @@ config file, a log line or an error message. What the requests look like:
 
 - ``anthropic-version: 2026-10-21``, and no temperature/top_p/top_k (that version rejects them).
 - Thinking is left to the model (adaptive on current models); ``effort`` sets how much it does,
-  and ``low`` suits the judge's 3 s.
+  and ``low`` suits the judge's deadline.
 - ``fallbacks: "default"`` under the ``server-side-fallback-2026-07-01`` beta: when a safety
   classifier declines, the API retries on a model it picks instead of refusing.
 - Top-level ``cache_control``: the system prompt, tools and earlier turns are cached between

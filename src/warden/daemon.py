@@ -18,6 +18,11 @@ gives one ``session_start`` trigger, after which its apps count as seen. It ends
 time is up or with ``stop_session`` (``warden stop``), which is logged as an
 ``end_session`` override when it comes before the planned end.
 
+Each trigger is queued for the agent (``warden.agent.loop``) with a ``Scene`` of what the
+daemon knows at that moment; one wake runs at a time in its own task, so a tick never waits
+for the model. A wake's verdicts go to ``add_verdict``, its trace to the store, and the
+nudge wording the judge chose replaces the default text of that app's notify and warn.
+
 Verdicts come in through ``add_verdict`` (the agent, Chunk 13, and the user's answers to
 ``ask_user``) and are handed to ``policy.step`` at the next tick, with the apps present now
 (plus the focused tab's domain) and the confirmed games (a Steam app id or gamescope among
@@ -59,11 +64,14 @@ from typing import Any, Literal, Protocol
 from warden import policy
 from warden.actuators import Host, execute, thaw_all
 from warden.adapters.base import FocusAdapter, FocusEvent, detect
+from warden.agent.loop import Agent
 from warden.agent.profile import profile_from_request
+from warden.agent.tools import Scene
 from warden.apptable import build, diff, focused_app, smooth, tab_trigger
 from warden.browser import BrowserServer, resolve_token
 from warden.config import Config
 from warden.control import ControlServer, default_socket_path
+from warden.llm import Backend
 from warden.models import (
     Action,
     App,
@@ -135,6 +143,9 @@ class _Session:
     logged_at: float | None = None
     logged_key: tuple[frozenset[str], str | None] | None = None
     tasks: list[asyncio.Task[None]] = field(default_factory=list)
+    agent: Agent | None = None
+    wakes: asyncio.Queue[tuple[Trigger, Scene]] = field(default_factory=asyncio.Queue)
+    wordings: dict[str, str] = field(default_factory=dict)  # key -> the judge's nudge text
 
 
 class Daemon:
@@ -159,6 +170,7 @@ class Daemon:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         host: Host | None = None,
         autotick: bool = True,
+        llm: Backend | None = None,
     ) -> None:
         self.config = config
         self.store = store
@@ -172,6 +184,7 @@ class Daemon:
         self._sleep = sleep
         self._autotick = autotick
         self._host = Host() if host is None else host
+        self._llm = llm  # the judge's model; None: the agent's cheap path only
         self._session: _Session | None = None
         self._stopping = asyncio.Event()
         self._browser_task: asyncio.Task[None] | None = None
@@ -294,7 +307,9 @@ class Daemon:
             session.tab_now = redact_tab(latest)
             if latest.focused:
                 session.last_tab = session.tab_now
+        session.agent = Agent(self._llm, self.config.agent, clock=self._clock)
         session.tasks.append(asyncio.create_task(self._action_worker(session)))
+        session.tasks.append(asyncio.create_task(self._wake_worker(session)))
         if self._autotick:
             session.tasks.append(asyncio.create_task(self._session_loop(session)))
 
@@ -388,10 +403,53 @@ class Daemon:
             await self._store("log_snapshot", session.state.session_id, raw)
 
     async def _dispatch(self, session: _Session, triggers: list[Trigger]) -> None:
-        """Log triggers. The agent (Chunk 13) hooks in here."""
+        """Log triggers, and queue each for the agent with what Warden knows right now."""
         for trigger in triggers:
             session.triggers += 1
             await self._store("log_trigger", session.state.session_id, trigger)
+            if session.table is None:
+                continue  # a tab report before the first tick: the next tick sees it
+            scene = Scene(
+                table=session.table,
+                state=session.state,
+                now=self._clock(),
+                tab=session.tab_now,
+                focus_adapter=session.adapter is not None,
+            )
+            session.wakes.put_nowait((trigger, scene))
+
+    async def _wake_worker(self, session: _Session) -> None:
+        """One wake at a time, in trigger order; a tick never waits for the model."""
+        while True:
+            trigger, scene = await session.wakes.get()
+            try:
+                await self._wake(session, trigger, scene)
+            except Exception:
+                self._failed("agent", "an agent wake failed; no verdict taken")
+            finally:
+                session.wakes.task_done()
+
+    async def _wake(self, session: _Session, trigger: Trigger, scene: Scene) -> None:
+        agent = session.agent
+        if agent is None or self._session is not session:
+            return
+        # The state may have moved on while earlier wakes ran: judge against the latest.
+        scene = Scene(
+            table=scene.table,
+            state=session.state,
+            now=scene.now,
+            tab=scene.tab,
+            focus_adapter=scene.focus_adapter,
+        )
+        wake = await agent.handle(trigger, scene)
+        if self._session is not session:
+            return  # the session ended during the wake
+        for key, text in wake.messages.items():
+            session.wordings.setdefault(key, text)  # the first wording stays: no flip-flopping
+        if wake.trace is not None:
+            await self._store("log_trace", session.state.session_id, wake.trace)
+        for verdict in wake.verdicts:
+            await self.add_verdict(verdict)
 
     # --- verdicts and actions ---------------------------------------------------------------
 
@@ -407,6 +465,7 @@ class Daemon:
     async def drain(self) -> None:
         """Wait until every queued action has been carried out (for tests)."""
         if self._session is not None:
+            await self._session.wakes.join()
             await self._session.actions.join()
 
     async def _step(
@@ -451,6 +510,10 @@ class Daemon:
             )
             if tab is not None:
                 action = action.model_copy(update={"tab_id": tab.tab_id})
+        if action.kind in ("notify", "warn") and action.app_id:
+            wording = session.wordings.get(action.app_id)
+            if wording is not None:
+                action = action.model_copy(update={"message": wording})
         now = self._clock()
         table = session.table or AppTable(ts=now, apps=[])
         result = await execute(

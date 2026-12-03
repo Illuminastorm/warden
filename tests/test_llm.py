@@ -190,7 +190,7 @@ def test_default_backend_is_local_ollama() -> None:
         "30m",
         False,
     )
-    assert llm.timeouts == {"judge": 3.0, "chat": 15.0}
+    assert llm.timeouts == {"judge": 10.0, "chat": 15.0}
     assert llm.retries == 1
     assert llm.max_tokens == 4096
 

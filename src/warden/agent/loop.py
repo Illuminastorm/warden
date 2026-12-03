@@ -1,1 +1,270 @@
-"""Agent loop: wake on triggers, investigate with tools, propose actions (Chunk 13)."""
+"""The agent loop: on a trigger, settle what the cheap path can, wake the model for the rest
+(Chunk 13).
+
+``Agent.handle(trigger, scene)`` returns a ``Wake``: the verdicts for the daemon to pass to
+``policy.step`` (through ``Daemon.add_verdict``), nudge wordings, and a ``Trace`` when the
+model was woken. The model judges and the ladder acts: nothing here freezes or closes
+anything.
+
+Which keys a trigger is about:
+
+- ``session_start``: every app running, and the open tab's domain.
+- ``new_app`` / ``spike``: its app. A spike re-judges an app held "on" by the model (or a
+  rule), since something new may have started inside it; the user's and the profile's say
+  stand, and an app already off stays off. It wakes the model at most once per
+  ``spike_cooldown_s`` per app.
+- ``tab_change``: the domain.
+- ``periodic``: the keys the model was unsure about, or couldn't judge in time.
+- ``focus_change`` and ``pass_expired`` wake nothing (the ladder handles passes).
+
+The cheap path, before any model call, in order: a verdict already held (a spike aside),
+a pass in force, a background helper (``[agent] background_apps``, never one that looks
+like a game or uses the GPU), a browser, terminal or desktop shell (on: judged by the site
+or program it shows, which has its own key), then the task profile (``match_app`` /
+``match_domain``). Only what is left wakes the model, all of it in one wake, and the wake
+ends as soon as every key has a verdict.
+
+The harness (``warden.agent.tools``) caps a wake at ``max_tool_calls`` calls, and the whole
+wake at ``wake_timeout_s``. Any failure (the model, a timeout, a bug) ends the wake with no
+verdicts at all: Warden fails open (AGENTS.md rule 7). An ``unsure`` verdict, or a key the
+model didn't get to, is left alone and checked again at the next periodic trigger; it never
+reaches the ladder, so the user isn't asked about it.
+"""
+
+import asyncio
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from functools import cache
+from importlib.resources import files
+
+from warden.agent.profile import match_app, match_domain
+from warden.agent.tools import TOOLS, Harness, Scene, data, is_shell
+from warden.apptable import to_prompt
+from warden.config import AgentConfig
+from warden.llm import Backend, Message
+from warden.models import Trigger, Verdict
+from warden.redact import redact
+from warden.store import ToolCallRecord, Trace
+
+log = logging.getLogger("warden.agent")
+
+PROMPT_VERSION = "warden-v1"
+_GPU_BACKGROUND_MAX = 5.0  # a "background helper" using more GPU than this isn't one
+_COMM_LEN = 15  # the kernel keeps this much of a process name
+_RESETTABLE = frozenset({"agent", "rule"})  # verdict sources a spike may re-judge
+
+
+@cache
+def system_prompt() -> str:
+    """The system prompt, ``prompts/warden.md``, shipped inside the package."""
+    return files("warden.agent").joinpath("prompts/warden.md").read_text(encoding="utf-8")
+
+
+@dataclass
+class Wake:
+    """What one trigger came to."""
+
+    verdicts: list[Verdict] = field(default_factory=list)  # for the ladder
+    messages: dict[str, str] = field(default_factory=dict)  # key -> nudge wording
+    trace: Trace | None = None  # set when the model was woken
+
+
+class Agent:
+    """The judge for one session: remembers which keys it was unsure about and when each
+    app last woke it on a spike."""
+
+    def __init__(
+        self,
+        llm: Backend | None,
+        config: AgentConfig | None = None,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.llm = llm  # None: the cheap path only
+        self.config = AgentConfig() if config is None else config
+        self._clock = clock
+        self.unsure: set[str] = set()
+        self._spiked: dict[str, float] = {}
+
+    # --- which keys, and the cheap path -----------------------------------------------------
+
+    def keys(self, trigger: Trigger, scene: Scene) -> list[str]:
+        """The keys ``trigger`` asks about, in order."""
+        kind = trigger.kind
+        if kind == "session_start":
+            keys = [app.app_id for app in scene.table.apps]
+            if scene.tab is not None and scene.tab.domain and scene.tab.focused:
+                keys.append(scene.tab.domain)
+            return keys
+        if kind in ("new_app", "spike", "tab_change") and trigger.app_id:
+            return [trigger.app_id]
+        if kind == "periodic":
+            present = scene.known()
+            return sorted(k for k in self.unsure if k in present)
+        return []
+
+    def cheap(self, key: str, trigger: Trigger, scene: Scene) -> Verdict | bool | None:
+        """A verdict the cheap path settles ``key`` with; True: settled already, nothing to
+        add; None: the model has to judge it."""
+        state = scene.state
+        held = state.verdicts.get(key)
+        rejudge = (
+            trigger.kind == "spike"
+            and held is not None
+            and held.verdict == "on"  # a spike may mean something new started inside it
+            and held.source in _RESETTABLE
+        )
+        if held is not None and held.verdict != "unsure" and not rejudge:
+            return True
+        if any(p.app_id == key and p.until > scene.now for p in state.passes):
+            return True
+        app = scene.app(key)
+        if app is not None:
+            gpu = app.gpu_pct or 0.0
+            quiet = not app.is_game_likely and gpu <= _GPU_BACKGROUND_MAX
+            if quiet and _named(app.name, self.config.background_apps):
+                return self._verdict(key, scene, "on", "a background helper", "rule")
+            if is_shell(app) and not app.is_game_likely:
+                return self._verdict(key, scene, "on", "judged by what it shows", "rule")
+            match = match_app(state.task, app.name)
+        else:
+            match = match_domain(state.task, key)
+        if match is not None:
+            reason = (
+                "the task profile allows it" if match == "on" else "the task profile forbids it"
+            )
+            return self._verdict(key, scene, match, reason, "profile")
+        return None
+
+    @staticmethod
+    def _verdict(key: str, scene: Scene, verdict: str, reason: str, source: str) -> Verdict:
+        return Verdict(
+            app_id=key,
+            ts=scene.now,
+            verdict=verdict,  # type: ignore[arg-type]
+            reason=reason,
+            source=source,  # type: ignore[arg-type]
+            scope=scene.scope(key),
+        )
+
+    # --- a wake ------------------------------------------------------------------------------
+
+    async def handle(self, trigger: Trigger, scene: Scene) -> Wake:
+        """Settle ``trigger``'s keys: the cheap path first, then one model wake for the rest."""
+        wake = Wake()
+        judge: list[str] = []
+        for key in self.keys(trigger, scene):
+            settled = self.cheap(key, trigger, scene)
+            if isinstance(settled, Verdict):
+                wake.verdicts.append(settled)
+                self.unsure.discard(key)
+            elif settled is None:
+                judge.append(key)
+        if trigger.kind == "spike":
+            now = self._clock()
+            judge = [
+                k for k in judge if now - self._spiked.get(k, -1e18) >= self.config.spike_cooldown_s
+            ]
+            for key in judge:
+                self._spiked[key] = now
+        if not judge:
+            return wake
+        if self.llm is None:
+            self.unsure.update(judge)
+            return wake
+        harness, trace = await self._wake(trigger, scene, judge)
+        wake.trace = trace
+        if trace.error is not None:
+            self.unsure.update(judge)  # fail open: nothing from this wake is used
+            return wake
+        for key in judge:
+            verdict = harness.verdicts.get(key)
+            if verdict is None or verdict.verdict == "unsure":
+                self.unsure.add(key)
+            else:
+                self.unsure.discard(key)
+        wake.verdicts += [v for v in harness.verdicts.values() if v.verdict != "unsure"]
+        wake.messages = dict(harness.messages)
+        return wake
+
+    def messages(self, trigger: Trigger, scene: Scene, judge: list[str]) -> list[Message]:
+        """The conversation that starts a wake."""
+        state = scene.state
+        minutes_left = max(0, int((state.ends_at - scene.now + 59) // 60))
+        session = {"task": redact(state.task.task, 200), "minutes_left": minutes_left}
+        why = {"kind": trigger.kind, "app_id": trigger.app_id}
+        blocks = [
+            f"<session>\n{data(session)}\n</session>",
+            f"<trigger>\n{data(why)}\n</trigger>",
+            to_prompt(scene.table),
+        ]
+        tab = scene.tab
+        if tab is not None and tab.domain:
+            shown = {"domain": tab.domain, "path": tab.path, "title": redact(tab.title)}
+            blocks.append(f"<tab>\n{data(shown)}\n</tab>")
+        blocks.append(f"<judge>\n{data(judge)}\n</judge>")
+        return [Message.system(system_prompt()), Message.user("\n\n".join(blocks))]
+
+    async def _wake(
+        self, trigger: Trigger, scene: Scene, judge: list[str]
+    ) -> tuple[Harness, Trace]:
+        assert self.llm is not None
+        harness = Harness(scene, max_calls=self.config.max_tool_calls)
+        conversation = self.messages(trigger, scene, judge)
+        started = self._clock()
+        error: str | None = None
+        try:
+            async with asyncio.timeout(self.config.wake_timeout_s):
+                while True:
+                    answer = await self.llm.chat(
+                        conversation, TOOLS, prompt_version=PROMPT_VERSION, kind="judge"
+                    )
+                    conversation.append(answer.message)
+                    if not answer.tool_calls:
+                        break
+                    for call in answer.tool_calls:
+                        content, is_error = harness.run(call)
+                        conversation.append(Message.tool_result(call, content, is_error=is_error))
+                    if all(k in harness.verdicts for k in judge):
+                        break  # every key judged: no need for another turn
+                    if harness.exhausted:
+                        if any(k not in harness.verdicts for k in judge):
+                            error = f"used all {harness.max_calls} tool calls"
+                        break
+        except TimeoutError:
+            error = f"no verdict within {self.config.wake_timeout_s:g} s"
+        except Exception as e:  # any failure: fail open
+            error = f"{type(e).__name__}: {e}"
+        if error is not None:
+            log.warning("agent wake on %s stopped: %s", trigger.kind, error)
+        trace = Trace(
+            ts=scene.now,
+            trigger=trigger,
+            prompt_version=PROMPT_VERSION,
+            tool_calls=[
+                ToolCallRecord(name=call.name, args=_json_args(call.arguments), result=content)
+                for call, content, _ in harness.calls
+            ],
+            action=None if error else harness.action(),
+            latency_s=round(self._clock() - started, 3),
+            error=error,
+        )
+        return harness, trace
+
+
+def _named(name: str, names: list[str]) -> bool:
+    """``name`` is one of ``names``; a process name the kernel cut to 15 characters
+    (``omarchy-hyprlan``) matches the start of a longer one."""
+    name = name.casefold()
+    for entry in names:
+        entry = entry.casefold()
+        if name == entry or (len(name) == _COMM_LEN and entry.startswith(name)):
+            return True
+    return False
+
+
+def _json_args(arguments: dict[str, object]) -> dict[str, object]:
+    """Tool arguments as the trace keeps them: strings redacted."""
+    return {k: redact(v, 200) if isinstance(v, str) else v for k, v in arguments.items()}

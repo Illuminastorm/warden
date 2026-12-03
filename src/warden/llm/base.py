@@ -11,7 +11,7 @@ the profile compiler and the evals never know which model answered::
 
 What every call gets, whatever the backend:
 
-- A deadline per attempt: ``judge_timeout_s`` (3 s) for ``kind="judge"``, ``chat_timeout_s``
+- A deadline per attempt: ``judge_timeout_s`` (10 s) for ``kind="judge"``, ``chat_timeout_s``
   (15 s) for ``kind="chat"``.
 - One retry after a timeout, a network error or an overloaded server (HTTP 408/409/429/5xx).
   A request the server rejected, or an answer that can't be used, isn't retried.
@@ -226,7 +226,7 @@ class Backend(ABC):
         prompt_version: str,
         kind: CallKind,
     ) -> Response:
-        """Ask the model. ``kind`` picks the deadline: "judge" (3 s) or "chat" (15 s).
+        """Ask the model. ``kind`` picks the deadline: "judge" (10 s) or "chat" (15 s).
         Raises ``LLMError`` when there's no usable answer; the caller fails open."""
         request = ChatRequest(
             prompt_version=prompt_version,
@@ -259,7 +259,7 @@ class BaseBackend(Backend):
     def __init__(
         self,
         *,
-        judge_timeout_s: float = 3.0,
+        judge_timeout_s: float = 10.0,
         chat_timeout_s: float = 15.0,
         retries: int = 1,
         retry_delay_s: float = 0.25,

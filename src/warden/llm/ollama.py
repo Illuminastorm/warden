@@ -2,7 +2,7 @@
 
 Nothing leaves the machine, which makes this the default backend. Requests are not streamed,
 run at temperature 0 (the same question should get the same verdict) and, by default, with
-the model's thinking off: a thinking model can't answer within the judge's 3 s.
+the model's thinking off: a thinking model can't answer within the judge's deadline.
 """
 
 import json

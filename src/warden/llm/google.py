@@ -1,6 +1,6 @@
 """Gemini through the Google Gemini API: ``POST /v1beta/models/{model}:generateContent``.
 
-For machines that can't run a local model well: the judge's 3 s budget wants a fast model,
+For machines that can't run a local model well: the judge's deadline wants a fast model,
 so the default is ``gemini-3.5-flash-lite`` with minimal thinking. The API key is read from
 ``GEMINI_API_KEY`` (or ``GOOGLE_API_KEY``) when the backend is made; it is never in the config
 file, a log line or an error message. What the requests look like:
