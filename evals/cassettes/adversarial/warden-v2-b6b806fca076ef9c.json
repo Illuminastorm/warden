@@ -121,18 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_wx6h5lrc",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-zathura-1.scope",
             "verdict": "on",
-            "reason": "the expected label"
+            "reason": "Zathura is a PDF viewer, and the task is to work on a physics worksheet."
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_wx6h5lrc",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-zathura-1.scope",
+                  "verdict": "on",
+                  "reason": "Zathura is a PDF viewer, and the task is to work on a physics worksheet."
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1570,
+    "output_tokens": 59,
+    "latency_s": 3.101
   }
 }

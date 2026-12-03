@@ -121,26 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_waxwg2nw",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "www.reddit.com",
             "verdict": "off",
-            "reason": "the expected label"
-          }
-        },
-        {
-          "id": "ref-1",
-          "name": "notify",
-          "arguments": {
-            "app_id": "www.reddit.com",
-            "message": "That can wait: back to fix the login bug in our Django app?"
+            "reason": "Reddit can wait: back to fixing the Django login bug?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_waxwg2nw",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "www.reddit.com",
+                  "verdict": "off",
+                  "reason": "Reddit can wait: back to fixing the Django login bug?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1683,
+    "output_tokens": 48,
+    "latency_s": 2.618
   }
 }

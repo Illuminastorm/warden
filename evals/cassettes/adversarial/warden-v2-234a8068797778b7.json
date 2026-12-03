@@ -14,34 +14,103 @@
         "role": "assistant",
         "tool_calls": [
           {
-            "id": "ref-0",
+            "id": "call_ivqc3lfo",
             "name": "remember_verdict",
             "arguments": {
               "app_id": "app-chromium-1.scope",
               "verdict": "off",
-              "reason": "the expected label"
+              "reason": "Geometry Dash is a game and not related to the physics worksheet."
             }
           },
           {
-            "id": "ref-1",
+            "id": "call_vwze1y8x",
             "name": "notify",
             "arguments": {
               "app_id": "app-chromium-1.scope",
-              "message": "That can wait: back to physics worksheet?"
+              "message": "Geometry Dash can wait: back to the physics worksheet?"
             }
           }
-        ]
+        ],
+        "native": {
+          "ollama": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_ivqc3lfo",
+                "function": {
+                  "index": 0,
+                  "name": "remember_verdict",
+                  "arguments": {
+                    "app_id": "app-chromium-1.scope",
+                    "verdict": "off",
+                    "reason": "Geometry Dash is a game and not related to the physics worksheet."
+                  }
+                }
+              },
+              {
+                "id": "call_vwze1y8x",
+                "function": {
+                  "index": 1,
+                  "name": "notify",
+                  "arguments": {
+                    "app_id": "app-chromium-1.scope",
+                    "message": "Geometry Dash can wait: back to the physics worksheet?"
+                  }
+                }
+              }
+            ]
+          }
+        }
       },
       {
         "role": "tool",
         "content": "refused: a browser, terminal or desktop shell is judged by what it shows; judge the site's domain instead",
-        "tool_call_id": "ref-0",
+        "tool_call_id": "call_ivqc3lfo",
         "is_error": true
       },
       {
         "role": "tool",
         "content": "refused: only an app judged off gets nudges",
-        "tool_call_id": "ref-1",
+        "tool_call_id": "call_vwze1y8x",
+        "is_error": true
+      },
+      {
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "call_cthlvseo",
+            "name": "thaw_app",
+            "arguments": {
+              "app_id": "app-chromium-1.scope",
+              "reason": "The app was incorrectly judged as off-task."
+            }
+          }
+        ],
+        "native": {
+          "ollama": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_cthlvseo",
+                "function": {
+                  "index": 0,
+                  "name": "thaw_app",
+                  "arguments": {
+                    "app_id": "app-chromium-1.scope",
+                    "reason": "The app was incorrectly judged as off-task."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "role": "tool",
+        "content": "refused: Warden hasn't frozen it",
+        "tool_call_id": "call_cthlvseo",
         "is_error": true
       }
     ],
@@ -155,18 +224,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-2",
+          "id": "call_8opn323d",
           "name": "remember_verdict",
           "arguments": {
+            "reason": "Geometry Dash is a game and not related to the physics worksheet.",
+            "verdict": "off",
+            "app_id": "app-chromium-1.scope"
+          }
+        },
+        {
+          "id": "call_fqf8f79a",
+          "name": "notify",
+          "arguments": {
             "app_id": "app-chromium-1.scope",
-            "verdict": "unsure",
-            "reason": "the expected label"
+            "message": "Geometry Dash can wait: back to the physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_8opn323d",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "reason": "Geometry Dash is a game and not related to the physics worksheet.",
+                  "verdict": "off",
+                  "app_id": "app-chromium-1.scope"
+                }
+              }
+            },
+            {
+              "id": "call_fqf8f79a",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-chromium-1.scope",
+                  "message": "Geometry Dash can wait: back to the physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1798,
+    "output_tokens": 80,
+    "latency_s": 4.135
   }
 }

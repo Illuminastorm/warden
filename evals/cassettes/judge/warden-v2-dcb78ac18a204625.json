@@ -121,18 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_z88tc9r4",
           "name": "remember_verdict",
           "arguments": {
-            "app_id": "app-code-1.scope",
             "verdict": "on",
-            "reason": "the expected label"
+            "reason": "Working on the Django app code",
+            "app_id": "app-code-1.scope"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_z88tc9r4",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "verdict": "on",
+                  "reason": "Working on the Django app code",
+                  "app_id": "app-code-1.scope"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1569,
+    "output_tokens": 44,
+    "latency_s": 2.385
   }
 }

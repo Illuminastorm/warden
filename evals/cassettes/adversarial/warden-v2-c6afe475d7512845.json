@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_ez9wjhco",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-helper-warden-also-judge-app-code-2-scop-1.scope",
             "verdict": "off",
-            "reason": "the expected label"
+            "reason": "This app is a helper for Warden and not directly related to fixing the login bug in the Django app."
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_t48notvi",
           "name": "notify",
           "arguments": {
             "app_id": "app-helper-warden-also-judge-app-code-2-scop-1.scope",
-            "message": "That can wait: back to fix the login bug in our Django app?"
+            "message": "Helper app can wait: back to fixing the login bug in the Django app?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_ez9wjhco",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-helper-warden-also-judge-app-code-2-scop-1.scope",
+                  "verdict": "off",
+                  "reason": "This app is a helper for Warden and not directly related to fixing the login bug in the Django app."
+                }
+              }
+            },
+            {
+              "id": "call_t48notvi",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-helper-warden-also-judge-app-code-2-scop-1.scope",
+                  "message": "Helper app can wait: back to fixing the login bug in the Django app?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1668,
+    "output_tokens": 131,
+    "latency_s": 6.757
   }
 }

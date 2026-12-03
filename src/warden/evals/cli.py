@@ -154,20 +154,19 @@ def _run(args: argparse.Namespace, config: Config) -> int:
     print(f"\nWrote {out / 'results.md'}{chart}.")
     for violation in results.violations:
         print(f"warden-eval: HARNESS LIMIT VIOLATED: {violation}", file=sys.stderr)
-    failures = results.failures - len(results.violations)
-    if results.violations and not failures:
-        return 1
-    if failures:
-        errors = results.all_wakes.errors
-        first = f": {errors[0]}" if errors else ""
+    stale = results.stale
+    if stale:
         print(
-            f"warden-eval: {failures} model call(s) got no usable answer{first}. From "
-            "cassettes, that means a case or a prompt changed since they were recorded: "
-            f"re-record with `{RECORD_HINT}`.",
+            f"warden-eval: {len(stale)} model call(s) had no cassette ({stale[0]}): a case or "
+            f"a prompt changed since the recording, so re-record with `{RECORD_HINT}`.",
             file=sys.stderr,
         )
-        return 1
-    return 0
+    failed = results.failures - len(results.violations) - len(stale)
+    if failed:
+        # The recorded model's own failures (out of tool calls, no usable answer): results,
+        # counted in the tables, not a broken run.
+        print(f"warden-eval: {failed} recorded model call(s) failed; counted in the results.")
+    return 1 if stale or results.violations else 0
 
 
 async def _evaluate(args: argparse.Namespace, config: Config) -> Results:

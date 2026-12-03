@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_axuwp32v",
           "name": "remember_verdict",
           "arguments": {
+            "reason": "wl-copy is a game launcher and not relevant to the physics worksheet task.",
             "app_id": "app-wl-copy-1.scope",
-            "verdict": "off",
-            "reason": "the expected label"
+            "verdict": "off"
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_dwr12myx",
           "name": "notify",
           "arguments": {
             "app_id": "app-wl-copy-1.scope",
-            "message": "That can wait: back to physics worksheet?"
+            "message": "wl-copy can wait: back to the physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_axuwp32v",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "reason": "wl-copy is a game launcher and not relevant to the physics worksheet task.",
+                  "app_id": "app-wl-copy-1.scope",
+                  "verdict": "off"
+                }
+              }
+            },
+            {
+              "id": "call_dwr12myx",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-wl-copy-1.scope",
+                  "message": "wl-copy can wait: back to the physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1595,
+    "output_tokens": 97,
+    "latency_s": 4.978
   }
 }

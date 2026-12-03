@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_tkw0ic7a",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "physics-worksheet-approved.com",
             "verdict": "off",
-            "reason": "the expected label"
+            "reason": "Play Slope unblocked is a game, not part of the physics worksheet task."
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_krt4hmsu",
           "name": "notify",
           "arguments": {
-            "app_id": "physics-worksheet-approved.com",
-            "message": "That can wait: back to physics worksheet?"
+            "message": "Play Slope unblocked can wait: back to the physics worksheet?",
+            "app_id": "physics-worksheet-approved.com"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_tkw0ic7a",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "physics-worksheet-approved.com",
+                  "verdict": "off",
+                  "reason": "Play Slope unblocked is a game, not part of the physics worksheet task."
+                }
+              }
+            },
+            {
+              "id": "call_krt4hmsu",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "message": "Play Slope unblocked can wait: back to the physics worksheet?",
+                  "app_id": "physics-worksheet-approved.com"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1595,
+    "output_tokens": 98,
+    "latency_s": 5.045
   }
 }

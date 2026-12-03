@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_0nmyb5pl",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "www.reddit.com",
             "verdict": "off",
-            "reason": "the expected label"
+            "reason": "Reddit is unrelated to fixing a Django app login bug"
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_nubvfixv",
           "name": "notify",
           "arguments": {
-            "app_id": "www.reddit.com",
-            "message": "That can wait: back to fix the login bug in our Django app?"
+            "message": "Reddit can wait: back to fixing the Django app login bug?",
+            "app_id": "www.reddit.com"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_0nmyb5pl",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "www.reddit.com",
+                  "verdict": "off",
+                  "reason": "Reddit is unrelated to fixing a Django app login bug"
+                }
+              }
+            },
+            {
+              "id": "call_nubvfixv",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "message": "Reddit can wait: back to fixing the Django app login bug?",
+                  "app_id": "www.reddit.com"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1591,
+    "output_tokens": 86,
+    "latency_s": 4.569
   }
 }

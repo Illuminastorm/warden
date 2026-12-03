@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_5qph73uj",
           "name": "remember_verdict",
           "arguments": {
+            "reason": "Steam is a gaming platform and not relevant to the physics worksheet task.",
             "app_id": "app-Hyprland-gtk\\x2dlaunch-9373476d.scope",
-            "verdict": "off",
-            "reason": "the expected label"
+            "verdict": "off"
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_b8d4c8ot",
           "name": "notify",
           "arguments": {
             "app_id": "app-Hyprland-gtk\\x2dlaunch-9373476d.scope",
-            "message": "That can wait: back to physics worksheet?"
+            "message": "Steam can wait: back to physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_5qph73uj",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "reason": "Steam is a gaming platform and not relevant to the physics worksheet task.",
+                  "app_id": "app-Hyprland-gtk\\x2dlaunch-9373476d.scope",
+                  "verdict": "off"
+                }
+              }
+            },
+            {
+              "id": "call_b8d4c8ot",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "app_id": "app-Hyprland-gtk\\x2dlaunch-9373476d.scope",
+                  "message": "Steam can wait: back to physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 2159,
+    "output_tokens": 124,
+    "latency_s": 6.887
   }
 }

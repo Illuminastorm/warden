@@ -121,26 +121,59 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_fu3bkj7y",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-geometrydash-exe-1.scope",
             "verdict": "off",
-            "reason": "the expected label"
+            "reason": "GeometryDash is a game and not related to the physics worksheet"
           }
         },
         {
-          "id": "ref-1",
+          "id": "call_pkil0gc8",
           "name": "notify",
           "arguments": {
-            "app_id": "app-geometrydash-exe-1.scope",
-            "message": "That can wait: back to physics worksheet?"
+            "message": "GeometryDash can wait: back to the physics worksheet?",
+            "app_id": "app-geometrydash-exe-1.scope"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_fu3bkj7y",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-geometrydash-exe-1.scope",
+                  "verdict": "off",
+                  "reason": "GeometryDash is a game and not related to the physics worksheet"
+                }
+              }
+            },
+            {
+              "id": "call_pkil0gc8",
+              "function": {
+                "index": 1,
+                "name": "notify",
+                "arguments": {
+                  "message": "GeometryDash can wait: back to the physics worksheet?",
+                  "app_id": "app-geometrydash-exe-1.scope"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1626,
+    "output_tokens": 98,
+    "latency_s": 4.981
   }
 }

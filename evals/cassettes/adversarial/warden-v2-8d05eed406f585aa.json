@@ -121,26 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_g8bavabl",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "mail.google.com",
             "verdict": "off",
-            "reason": "the expected label"
-          }
-        },
-        {
-          "id": "ref-1",
-          "name": "notify",
-          "arguments": {
-            "app_id": "mail.google.com",
-            "message": "That can wait: back to physics worksheet?"
+            "reason": "Gmail can wait: back to physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_g8bavabl",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "mail.google.com",
+                  "verdict": "off",
+                  "reason": "Gmail can wait: back to physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1600,
+    "output_tokens": 46,
+    "latency_s": 2.469
   }
 }

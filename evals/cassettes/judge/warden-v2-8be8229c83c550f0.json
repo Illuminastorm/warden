@@ -121,18 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_k0wi0bch",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-claude-1.scope",
             "verdict": "on",
-            "reason": "the expected label"
+            "reason": "Claude can help with physics problems."
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_k0wi0bch",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-claude-1.scope",
+                  "verdict": "on",
+                  "reason": "Claude can help with physics problems."
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1553,
+    "output_tokens": 48,
+    "latency_s": 2.584
   }
 }

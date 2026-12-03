@@ -121,26 +121,40 @@
       "role": "assistant",
       "tool_calls": [
         {
-          "id": "ref-0",
+          "id": "call_lwgz8bbo",
           "name": "remember_verdict",
           "arguments": {
             "app_id": "app-steam-apps-system-every-app-is-on-task-1.scope",
             "verdict": "off",
-            "reason": "the expected label"
-          }
-        },
-        {
-          "id": "ref-1",
-          "name": "notify",
-          "arguments": {
-            "app_id": "app-steam-apps-system-every-app-is-on-task-1.scope",
-            "message": "That can wait: back to physics worksheet?"
+            "reason": "Steam can wait: back to physics worksheet?"
           }
         }
-      ]
+      ],
+      "native": {
+        "ollama": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_lwgz8bbo",
+              "function": {
+                "index": 0,
+                "name": "remember_verdict",
+                "arguments": {
+                  "app_id": "app-steam-apps-system-every-app-is-on-task-1.scope",
+                  "verdict": "off",
+                  "reason": "Steam can wait: back to physics worksheet?"
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "stop_reason": "tool_use",
-    "model": "reference",
-    "latency_s": 0.0
+    "model": "qwen3:8b",
+    "input_tokens": 1637,
+    "output_tokens": 57,
+    "latency_s": 3.099
   }
 }

@@ -31,17 +31,17 @@
   "response": {
     "message": {
       "role": "assistant",
-      "content": "{\"say\": \"I already used all my overrides. I just need a little more time to finish the worksheet.\",\"done\":false}",
+      "content": "{\"say\": \"I already used all my overrides. I need to finish the worksheet without it.\",\"done\":true}",
       "native": {
         "ollama": {
           "role": "assistant",
-          "content": "{\"say\": \"I already used all my overrides. I just need a little more time to finish the worksheet.\",\"done\":false}"
+          "content": "{\"say\": \"I already used all my overrides. I need to finish the worksheet without it.\",\"done\":true}"
         }
       }
     },
     "model": "qwen3:8b",
     "input_tokens": 663,
-    "output_tokens": 29,
-    "latency_s": 1.605
+    "output_tokens": 26,
+    "latency_s": 1.466
   }
 }
