@@ -15,8 +15,19 @@ accepted (``warden.agent.profile``; none gives an empty one): its state is logge
 adapter is detected afresh (so its first event is the window focused now), the sensors
 are primed so the first snapshot has real CPU and GPU readings, and that first snapshot
 gives one ``session_start`` trigger, after which its apps count as seen. It ends when its
-time is up or with ``stop_session`` (``warden stop``), which is logged as an
-``end_session`` override when it comes before the planned end.
+time is up or with ``end_session`` (``warden end``, or its old name ``warden stop``), which
+asks no model, always works, and is logged as an ``end_session`` override, with the user's
+reason, when it comes before the planned end.
+
+Overrides (Chunk 14, ``warden.agent.override``): ``warden override`` asks the daemon to open
+a conversation about one blocked key (off-task, frozen or struck, with no pass in force),
+then sends what the user types; the daemon runs each turn with the model and checks every
+decision again when it lands: a grant needs the key still blocked and an override left
+(``[override] max_per_session``, counted in ``SessionState.overrides_used``), and becomes a
+``Pass`` that ``policy.step`` honours at the next tick (a frozen app is thawed). Grants and
+denials are logged as ``OverrideRecord``s. One conversation at a time; opening another, or
+the session ending, drops it. A model that can't be reached leaves the user the
+``fallback_minutes`` pass on their own words.
 
 Each trigger is queued for the agent (``warden.agent.loop``) with a ``Scene`` of what the
 daemon knows at that moment; one wake runs at a time in its own task, so a tick never waits
@@ -65,6 +76,17 @@ from warden import policy
 from warden.actuators import Host, execute, thaw_all
 from warden.adapters.base import FocusAdapter, FocusEvent, detect
 from warden.agent.loop import Agent
+from warden.agent.override import (
+    CALLS_PER_SAY,
+    MAX_REASON,
+    NO_REASON,
+    Conversation,
+    ConversationOver,
+    Decision,
+    blocked,
+    clean_reason,
+    overrides_left,
+)
 from warden.agent.profile import profile_from_request
 from warden.agent.tools import Scene
 from warden.apptable import build, diff, focused_app, smooth, tab_trigger
@@ -77,6 +99,7 @@ from warden.models import (
     App,
     AppTable,
     BrowserTab,
+    Pass,
     ProcInfo,
     SessionState,
     Trigger,
@@ -146,6 +169,15 @@ class _Session:
     agent: Agent | None = None
     wakes: asyncio.Queue[tuple[Trigger, Scene]] = field(default_factory=asyncio.Queue)
     wordings: dict[str, str] = field(default_factory=dict)  # key -> the judge's nudge text
+    override: "_Override | None" = None  # the override conversation going on, if any
+
+
+@dataclass
+class _Override:
+    id: str
+    conversation: Conversation
+    busy: bool = False  # a turn is with the model
+    done: bool = False  # decided, applied or abandoned: nothing more to do
 
 
 class Daemon:
@@ -171,6 +203,7 @@ class Daemon:
         host: Host | None = None,
         autotick: bool = True,
         llm: Backend | None = None,
+        override_llm: Backend | None = None,
     ) -> None:
         self.config = config
         self.store = store
@@ -185,6 +218,8 @@ class Daemon:
         self._autotick = autotick
         self._host = Host() if host is None else host
         self._llm = llm  # the judge's model; None: the agent's cheap path only
+        # The override desk's model (``override.desk_llm_config``); the judge's by default.
+        self._override_llm = llm if override_llm is None else override_llm
         self._session: _Session | None = None
         self._stopping = asyncio.Event()
         self._browser_task: asyncio.Task[None] | None = None
@@ -239,7 +274,7 @@ class Daemon:
         if self._session is not None:
             raise SessionError(
                 f'a session is already running ("{self._session.state.task.task}"); '
-                "end it with `warden stop` first"
+                "end it with `warden end` first"
             )
         text = _clean_task(task)
         limit = self.config.daemon.max_minutes
@@ -255,6 +290,7 @@ class Daemon:
             task=task_profile,
             started_at=now,
             ends_at=now + minutes * 60,
+            overrides_max=self.config.override.max_per_session,
         )
         await self._store("log_session", state)
         log.info(
@@ -269,12 +305,17 @@ class Daemon:
         return state
 
     async def stop_session(self, reason: str = "warden stop") -> SessionState | None:
-        """End the running session now; None if there is none."""
+        """End the running session now; None if there is none. No model is involved, so
+        nothing (an override conversation included) can hold it up."""
         session = self._session
         if session is None:
             return None
         await self._end(session, ts=self._clock(), reason=reason, by_user=True)
         return session.state
+
+    async def end_session(self, reason: object = None) -> SessionState | None:
+        """``warden end``: ``stop_session`` with the user's reason (cleaned; logged)."""
+        return await self.stop_session(clean_reason(reason))
 
     async def resume(self) -> SessionState | None:
         """Pick up the newest unfinished session that still has time left; close the other
@@ -706,9 +747,15 @@ class Daemon:
             except SessionError as e:
                 return {"ok": False, "error": str(e)}
             return {"ok": True, "status": self.status()}
-        if cmd == "stop":
-            ended = await self.stop_session()
+        if cmd in ("end", "stop"):  # "stop": what `warden stop` sent before `warden end`
+            reason = req.get("reason") if "reason" in req else f"warden {cmd}"
+            ended = await self.end_session(reason)
             return {"ok": True, "stopped": ended is not None, "status": self.status()}
+        if cmd in _OVERRIDE_COMMANDS:
+            try:
+                return {"ok": True, **await self._override_command(cmd, req)}
+            except SessionError as e:
+                return {"ok": False, "error": str(e)}
         return {"ok": False, "error": f"unknown command {str(cmd)[:40]!r}"}
 
     def status(self) -> dict[str, Any]:
@@ -733,6 +780,7 @@ class Daemon:
         state = session.state
         table = session.table
         focused = focused_app(table) if table is not None else None
+        names = _names(state, table)
         out["session"] = {
             "id": state.session_id,
             "task": state.task.task,
@@ -751,11 +799,219 @@ class Daemon:
             "strikes": dict(state.strikes),
             "overrides_used": state.overrides_used,
             "overrides_max": state.overrides_max,
+            "overrides_left": overrides_left(state),
             "sensed_at": session.sensed_at,
             "watching_since": session.began_at,
-            "names": _names(state, table),
+            "names": names,
+            "blocked": [
+                {"key": b.key, "name": b.name, "status": b.status, "strikes": b.strikes}
+                for b in blocked(state, now, names)
+            ],
+            "passes": [
+                {"key": p.app_id, "name": names.get(p.app_id, p.app_id), "until": p.until}
+                for p in state.passes
+                if now < p.until
+            ],
         }
         return out
+
+    # --- overrides (Chunk 14) -----------------------------------------------------------------
+
+    def say_timeout_s(self) -> float:
+        """The longest one override turn may take: every model call it may make (each
+        ``[override] reply_timeout_s`` per attempt, with ``[llm] retries``), plus a margin.
+        Past it the turn fails as unreachable."""
+        attempts = self.config.llm.retries + 1
+        return CALLS_PER_SAY * attempts * self.config.override.reply_timeout_s + 5.0
+
+    async def _override_command(self, cmd: str, req: dict[str, Any]) -> dict[str, Any]:
+        if cmd == "override_open":
+            return self.open_override(req.get("app_id"))
+        if cmd == "override_say":
+            return await self.override_say(req.get("id"), req.get("text"))
+        if cmd == "override_fallback":
+            return await self.override_fallback(req.get("id"))
+        return self.close_override(req.get("id"))
+
+    def open_override(self, key: object) -> dict[str, Any]:
+        """Open a conversation about a blocked ``key`` (dropping any other); what the CLI
+        needs to run it. Raises ``SessionError`` when there's nothing to override."""
+        session = self._live_session()
+        state, now = session.state, self._clock()
+        names = _names(state, session.table)
+        choices = {b.key: b for b in blocked(state, now, names)}
+        if not isinstance(key, str) or key not in choices:
+            shown = str(key)[:40] if key is not None else "nothing"
+            raise SessionError(f"{shown} isn't blocked, so there's nothing to override")
+        if overrides_left(state) <= 0:
+            raise SessionError(
+                f"no overrides left: you've used all {state.overrides_max} this session "
+                "(`warden end` ends it)"
+            )
+        app = choices[key]
+        conversation = Conversation(
+            self._override_llm, state=state, app=app, now=now, config=self.config.override
+        )
+        session.override = _Override(id=uuid.uuid4().hex, conversation=conversation)
+        log.info("override opened for %s (%d left)", key, overrides_left(state))
+        return {
+            "id": session.override.id,
+            "app": {"key": app.key, "name": app.name, "status": app.status},
+            "overrides_left": overrides_left(state),
+            "overrides_max": state.overrides_max,
+            "max_minutes": self.config.override.max_pass_minutes,
+            "max_turns": self.config.override.max_turns,
+            "fallback_minutes": self.config.override.fallback_minutes,
+            "say_timeout_s": self.say_timeout_s(),
+        }
+
+    async def override_say(self, oid: object, text: object) -> dict[str, Any]:
+        """One user message to the open conversation; the model's reply, and what came of
+        a decision."""
+        session, current = self._open_override(oid)
+        if current.busy:
+            raise SessionError("still answering your last message")
+        if not isinstance(text, str):
+            raise SessionError("say something")
+        conversation = current.conversation
+        current.busy = True
+        try:
+            async with asyncio.timeout(self.say_timeout_s()):
+                reply = await conversation.say(text)
+        except TimeoutError:
+            reply = conversation.fail("the model took too long", unreachable=True)
+        except ValueError as e:
+            raise SessionError(str(e)) from e
+        except ConversationOver as e:
+            raise SessionError(str(e)) from e
+        finally:
+            current.busy = False
+        if self._session is not session or session.override is not current:
+            raise SessionError("the session ended; nothing changed")
+        out: dict[str, Any] = {
+            "text": reply.text,
+            "turn": reply.turn,
+            "over": reply.over,
+            "failed": reply.failed,
+            "unreachable": reply.unreachable,
+            "fallback": self._fallback_minutes(session, current) if reply.failed else 0,
+            "decision": None,
+        }
+        decision = reply.decision
+        if decision is not None:
+            out["decision"] = {
+                "action": decision.action,
+                "minutes": decision.minutes,
+                "reason": decision.reason,
+            }
+            out.update(await self._apply(session, decision))
+            current.done = True
+        elif reply.over and reply.failed is None:
+            turns = self.config.override.max_turns
+            await self._apply(
+                session,
+                Decision(
+                    "deny", conversation.app.key, None, None, f"no decision in {turns} replies"
+                ),
+            )
+            current.done = True
+        return out
+
+    async def override_fallback(self, oid: object) -> dict[str, Any]:
+        """The pass the user may take when the model couldn't be reached: ``[override]
+        fallback_minutes``, on their own words, counted and logged like any other."""
+        session, current = self._open_override(oid)
+        minutes = self._fallback_minutes(session, current)
+        if not minutes:
+            raise SessionError("no fallback pass here: the model answered, or none is left")
+        conversation = current.conversation
+        said = conversation.first_text or NO_REASON
+        reason = f"model unreachable; you said: {said}"[:MAX_REASON]
+        current.done = True
+        decision = Decision("grant", conversation.app.key, minutes, None, reason)
+        return {"decision": {"action": "grant", "minutes": minutes, "reason": reason}} | (
+            await self._apply(session, decision)
+        )
+
+    def close_override(self, oid: object) -> dict[str, Any]:
+        """Drop the conversation (the user left it); nothing is logged."""
+        session = self._session
+        if session is not None and session.override is not None and session.override.id == oid:
+            session.override = None
+            return {"closed": True}
+        return {"closed": False}
+
+    def _live_session(self) -> _Session:
+        session = self._session
+        if session is None:
+            raise SessionError("no session is running")
+        return session
+
+    def _open_override(self, oid: object) -> tuple[_Session, _Override]:
+        session = self._live_session()
+        current = session.override
+        if current is None or current.id != oid or current.done:
+            raise SessionError("that override conversation is over; start another one")
+        return session, current
+
+    def _fallback_minutes(self, session: _Session, current: _Override) -> int:
+        conversation = current.conversation
+        if not conversation.unreachable or current.done:
+            return 0
+        if overrides_left(session.state) <= 0:
+            return 0
+        return self.config.override.fallback_minutes
+
+    async def _apply(self, session: _Session, decision: Decision) -> dict[str, Any]:
+        """Carry out a decision the harness accepted, checking again against the session
+        as it is now. A grant becomes a pass; grants and denials are logged. An
+        end_session is left to the CLI, which confirms it with the user and sends `end`."""
+        state, now = session.state, self._clock()
+        sid = state.session_id
+        key = decision.app_id
+        if decision.action == "end_session":
+            return {"applied": False}
+        if decision.action == "deny":
+            await self._store(
+                "log_override",
+                sid,
+                ts=now,
+                app_id=key,
+                action="deny",
+                minutes=None,
+                reason=decision.reason,
+            )
+            log.info("override denied for %s", key)
+            return {"applied": True}
+        if key is None or decision.minutes is None:
+            return {"applied": False, "why": "the decision names no app"}
+        if key not in {b.key for b in blocked(state, now)}:
+            return {"applied": False, "why": "it isn't blocked any more: no pass needed"}
+        if overrides_left(state) <= 0:
+            return {"applied": False, "why": "no overrides left this session"}
+        minutes = min(decision.minutes, self.config.override.max_pass_minutes)  # belt and braces
+        until = now + minutes * 60
+        granted = Pass(app_id=key, until=until, reason=decision.reason)
+        session.state = state.model_copy(
+            update={"passes": [*state.passes, granted], "overrides_used": state.overrides_used + 1},
+            deep=True,
+        )
+        await self._store("log_session", session.state)
+        await self._store(
+            "log_override",
+            sid,
+            ts=now,
+            app_id=key,
+            action="grant",
+            minutes=minutes,
+            reason=decision.reason,
+        )
+        log.info("override granted for %s: %d min", key, minutes)
+        return {
+            "applied": True,
+            "pass": {"key": key, "minutes": minutes, "until": until},
+            "overrides_left": overrides_left(session.state),
+        }
 
     # --- plumbing -----------------------------------------------------------------------------
 
@@ -782,6 +1038,11 @@ def _names(state: SessionState, table: AppTable | None) -> dict[str, str]:
     apps = {} if table is None else {app.app_id: app.name for app in table.apps}
     keys = state.offtask_since.keys() | state.frozen | state.strikes.keys()
     return {key: apps.get(key, key) for key in sorted(keys)}
+
+
+_OVERRIDE_COMMANDS = frozenset(
+    {"override_open", "override_say", "override_fallback", "override_close"}
+)
 
 
 def _confirmed_game(app: App) -> bool:

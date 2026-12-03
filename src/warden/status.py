@@ -220,6 +220,12 @@ def format_status(status: Status) -> str:
         if frozen:
             held = "would be frozen" if status.get("dry_run") else "frozen"
             lines.append(f"  {held}: {_names(session, frozen)}")
+        passes = session.get("passes") or []
+        if passes:
+            granted = ", ".join(
+                f"{_clip(p['name'], TOOLTIP_CHARS)} until {clock_text(p['until'])}" for p in passes
+            )
+            lines.append(f"  passes: {granted}")
         strikes = sorted(
             (_name(session, key, TOOLTIP_CHARS), n)
             for key, n in (session.get("strikes") or {}).items()

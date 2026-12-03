@@ -2,7 +2,8 @@
 
     warden daemon                    run the service in the foreground (systemd runs this)
     warden start "physics worksheet" 45m   (or "physics worksheet, 45 min"; -y, --no-profile)
-    warden stop                      end the session now (logged as an override)
+    warden end [--reason TEXT]       end the session now, no model involved (logged; `stop` too)
+    warden override [APP]            ask for a blocked app back: a short talk with the model
     warden status [--json|--waybar [--plain]]
     warden doctor                    what works on this desktop, and what doesn't
     warden record [DIR] [--session ID]   dump a session as a replayable recording
@@ -17,6 +18,15 @@ Waybar ``custom`` module (``return-type: json``), "Warden off" when the daemon i
 model in ``[llm]`` and shows it; at a terminal it then asks whether to start with it, edit
 it, or not start (``-y`` doesn't ask). If the model can't be asked, the profile is empty
 (fail open) and the user may still fill it in. ``--no-profile`` asks no model.
+
+``end`` (Chunk 14) always works and never asks a model: at a terminal it asks why (Enter
+skips), and the reason is logged with the session. ``stop`` is its old name.
+
+``override`` (Chunk 14, ``warden.agent.override``) is a conversation in the terminal: pick a
+blocked app (or name it), say why you need it, and the model grants a pass, denies, or ends
+the session (after you confirm). The daemon runs the model and holds the limits; ``/end``
+ends the session at any point, with no model. If the model can't be reached, it offers a
+short fallback pass on your own words. docs/override.md has a Hyprland keybind for it.
 """
 
 import argparse
@@ -30,16 +40,18 @@ import shutil
 import signal
 import subprocess
 import sys
+import textwrap
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
 from warden.config import Config, ConfigError, LLMConfig, default_config_path, load_config
-from warden.control import ControlError, NotRunning, default_socket_path, request
+from warden.control import TIMEOUT_S, ControlError, NotRunning, default_socket_path, request
 from warden.models import TaskProfile
 from warden.status import ask_status, clock_text, format_status, minutes_text, waybar
 
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _DURATION = re.compile(r"(?:(?P<h>\d+)h)?(?:(?P<m>\d+)(?:m|min)?)?")
 NOT_RUNNING = (
     "Warden is not running. Start it with `systemctl --user start warden` "
@@ -126,8 +138,19 @@ def _parser() -> argparse.ArgumentParser:
     )
     start.set_defaults(run=cmd_start)
 
-    stop = sub.add_parser("stop", help="end the session now")
-    stop.set_defaults(run=cmd_stop)
+    for name, text in (
+        ("end", "end the session now, with no model involved"),
+        ("stop", "the same as end"),
+    ):
+        end = sub.add_parser(name, help=text)
+        end.add_argument(
+            "--reason", help="why you're ending early (logged; asked at a terminal if left out)"
+        )
+        end.set_defaults(run=cmd_end)
+
+    override = sub.add_parser("override", help="ask for a blocked app back: a short conversation")
+    override.add_argument("app", nargs="?", help="the blocked app or site (default: pick one)")
+    override.set_defaults(run=cmd_override)
 
     status = sub.add_parser("status", help="the session and what Warden sees")
     form = status.add_mutually_exclusive_group()
@@ -172,11 +195,15 @@ def cmd_daemon(args: argparse.Namespace, socket_path: Path) -> int:
     config = load_config(args.config)
 
     async def serve() -> None:
+        from warden.agent.override import desk_llm_config
         from warden.llm import make_backend
 
         with Store() as store:
-            async with make_backend(config.llm, record=args.record) as llm:
-                daemon = Daemon(config, store, socket_path=socket_path, llm=llm)
+            async with (
+                make_backend(config.llm, record=args.record) as llm,
+                make_backend(desk_llm_config(config), record=args.record) as desk,
+            ):
+                daemon = Daemon(config, store, socket_path=socket_path, llm=llm, override_llm=desk)
                 loop = asyncio.get_running_loop()
                 for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
                     loop.add_signal_handler(sig, daemon.stop)
@@ -193,10 +220,12 @@ def cmd_daemon(args: argparse.Namespace, socket_path: Path) -> int:
 # --- start / stop / status ------------------------------------------------------------------
 
 
-def _ask(cmd: str, socket_path: Path, **kwargs: Any) -> dict[str, Any] | None:
+def _ask(
+    cmd: str, socket_path: Path, *, timeout: float = TIMEOUT_S, **kwargs: Any
+) -> dict[str, Any] | None:
     """The daemon's reply, or None (with a message on stderr) when it can't be asked."""
     try:
-        return request(cmd, path=socket_path, **kwargs)
+        return request(cmd, path=socket_path, timeout=timeout, **kwargs)
     except NotRunning:
         print(NOT_RUNNING, file=sys.stderr)
     except ControlError as e:
@@ -222,7 +251,7 @@ def cmd_start(args: argparse.Namespace, socket_path: Path) -> int:
     if running:
         print(
             f'warden: a session is already running ("{running.get("task")}"); '
-            "end it with `warden stop` first",
+            "end it with `warden end` first",
             file=sys.stderr,
         )
         return 1
@@ -321,21 +350,302 @@ def _can_ask() -> bool:
         return False
 
 
-def cmd_stop(args: argparse.Namespace, socket_path: Path) -> int:
+def cmd_end(args: argparse.Namespace, socket_path: Path) -> int:
+    """End the session. No model is asked, so it always works; at a terminal it asks why
+    (Enter skips), and the reason is logged."""
     before = _ask("status", socket_path)
     if before is None:
         return 1
-    reply = _ask("stop", socket_path)
-    if reply is None:
-        return 1
-    if not reply.get("stopped"):
+    session = (before.get("status") or {}).get("session")
+    if not session:
         print("No session is running.")
         return 0
-    session = (before.get("status") or {}).get("session") or {}
+    reason = args.reason
+    if reason is None and _can_ask():
+        try:
+            reason = input("Why are you ending early? (Enter to skip) ")
+        except EOFError:
+            reason = ""
+        except KeyboardInterrupt:
+            print("\nNot ended.")
+            return 130
+    return _end(socket_path, session, reason or "", say=print)
+
+
+def _end(
+    socket_path: Path, session: dict[str, Any], reason: str, *, say: Callable[[str], None]
+) -> int:
+    reply = _ask("end", socket_path, reason=reason)
+    if reply is None:
+        return 1
+    if not reply.get("ok"):
+        print(f"warden: {reply.get('error', 'the daemon refused')}", file=sys.stderr)
+        return 1
+    if not reply.get("stopped"):
+        say("No session is running.")
+        return 0
     left = session.get("remaining_s")
     early = f" ({minutes_text(left)} early)" if left else ""
-    print(f'Stopped "{session.get("task", "the session")}"{early}.')
+    say(f'Ended "{session.get("task", "the session")}"{early}.')
     return 0
+
+
+# --- override (Chunk 14) ----------------------------------------------------------------------
+
+
+def cmd_override(args: argparse.Namespace, socket_path: Path) -> int:
+    if not _can_ask():
+        print("warden: `warden override` is a conversation: run it in a terminal", file=sys.stderr)
+        return 2
+    try:
+        label = _model_label(load_config(args.config).llm)
+    except ConfigError:
+        label = "the model"
+    return run_override(socket_path, args.app, ask=input, say=print, wait=_thinking, label=label)
+
+
+def run_override(
+    socket_path: Path,
+    app: str | None,
+    *,
+    ask: Callable[[str], str],
+    say: Callable[[str], None],
+    wait: Callable[[bool], None] = lambda on: None,
+    label: str = "the model",
+    width: int | None = None,
+) -> int:
+    """The ``warden override`` conversation, with ``ask``/``say`` standing for the
+    terminal (and ``wait`` showing that the model is thinking). The daemon runs the model
+    and holds every limit; this only talks."""
+    before = _ask("status", socket_path)
+    if before is None:
+        return 1
+    session = (before.get("status") or {}).get("session")
+    if not session:
+        say("No session is running.")
+        return 0
+    if "blocked" not in session:
+        say("This Warden daemon predates `warden override`: systemctl --user restart warden")
+        return 1
+    if not session["blocked"]:
+        say("Nothing is blocked right now, so there's nothing to override.")
+        say("To stop working: `warden end`.")
+        return 0
+    if session.get("overrides_left", 0) <= 0:
+        say(f"You've used all {session.get('overrides_max', 0)} overrides this session.")
+        say("To stop working: `warden end` ends the session.")
+        return 1
+    oid: str | None = None
+    try:
+        choice = _pick(session["blocked"], app, ask=ask, say=say)
+        if choice is None:
+            return 1
+        opened = _ask("override_open", socket_path, app_id=choice["key"])
+        if opened is None:
+            return 1
+        if not opened.get("ok"):
+            print(f"warden: {opened.get('error', 'the daemon refused')}", file=sys.stderr)
+            return 1
+        oid = opened["id"]
+        return _talk(
+            socket_path, session, opened, ask=ask, say=say, wait=wait, label=label, width=width
+        )
+    except (EOFError, KeyboardInterrupt):
+        say("")
+        say("Nothing changed.")
+        return 130
+    finally:
+        if oid is not None:
+            with contextlib.suppress(ControlError):
+                request("override_close", path=socket_path, id=oid)
+
+
+def _talk(
+    socket_path: Path,
+    session: dict[str, Any],
+    opened: dict[str, Any],
+    *,
+    ask: Callable[[str], str],
+    say: Callable[[str], None],
+    wait: Callable[[bool], None],
+    label: str,
+    width: int | None,
+) -> int:
+    oid, name = opened["id"], _safe(opened["app"]["name"])
+    timeout = float(opened.get("say_timeout_s", 65.0)) + 5.0
+    left, most = opened["overrides_left"], opened["overrides_max"]
+    say(f"Why do you need {name}?")
+    say(f"({left} of {most} overrides left · /end ends the session · Ctrl-C leaves)")
+    while True:
+        text = ask("> ").strip()
+        if not text:
+            continue
+        if text.casefold() == "/end":
+            try:
+                reason = ask("Why are you ending early? (Enter to skip) ")
+            except EOFError:
+                reason = ""
+            return _end(socket_path, session, reason, say=say)
+        wait(True)
+        try:
+            reply = _ask("override_say", socket_path, timeout=timeout, id=oid, text=text)
+        finally:
+            wait(False)
+        if reply is None:
+            return 1
+        if not reply.get("ok"):
+            print(f"warden: {reply.get('error', 'the daemon refused')}", file=sys.stderr)
+            return 1
+        if reply.get("text"):
+            say(_wrapped("warden: ", reply["text"], width))
+        if reply.get("failed"):
+            return _model_failed(socket_path, opened, reply, ask=ask, say=say, label=label)
+        if reply.get("decision") is not None:
+            return _decided(socket_path, session, opened, reply, ask=ask, say=say)
+        if reply.get("over"):
+            say(f"No decision after {opened['max_turns']} replies: nothing changed.")
+            return 1
+        if not reply.get("text"):
+            say("warden: (no usable answer: try saying it another way)")
+
+
+def _decided(
+    socket_path: Path,
+    session: dict[str, Any],
+    opened: dict[str, Any],
+    reply: dict[str, Any],
+    *,
+    ask: Callable[[str], str],
+    say: Callable[[str], None],
+) -> int:
+    decision, name = reply["decision"], _safe(opened["app"]["name"])
+    if decision["action"] == "grant":
+        if reply.get("applied"):
+            say(_pass_line(name, reply))
+            return 0
+        say(f"No pass: {reply.get('why', 'the daemon refused it')}.")
+        return 1
+    if decision["action"] == "deny":
+        say(f"Denied: {decision['reason']}")
+        say("Nothing changed. To stop working, `warden end` ends the session.")
+        return 1
+    try:
+        answer = ask("End the session now? [Y/n] ")
+    except EOFError:
+        answer = "n"
+    if answer.strip().casefold() in ("", "y", "yes"):
+        return _end(socket_path, session, decision["reason"], say=say)
+    say("The session goes on.")
+    return 0
+
+
+def _model_failed(
+    socket_path: Path,
+    opened: dict[str, Any],
+    reply: dict[str, Any],
+    *,
+    ask: Callable[[str], str],
+    say: Callable[[str], None],
+    label: str,
+) -> int:
+    name = _safe(opened["app"]["name"])
+    if reply.get("unreachable"):
+        say(f"Can't reach the model ({label}): {_safe(reply['failed'], 160)}.")
+    else:
+        say(f"The model gave no usable answer ({_safe(reply['failed'], 160)}).")
+    minutes = reply.get("fallback") or 0
+    if minutes:
+        try:
+            answer = ask(f"Take a {minutes}-minute pass for {name} on what you said? [y/N] ")
+        except EOFError:
+            answer = "n"
+        if answer.strip().casefold() in ("y", "yes"):
+            granted = _ask("override_fallback", socket_path, id=opened["id"])
+            if granted is not None and granted.get("ok") and granted.get("applied"):
+                say(_pass_line(name, granted))
+                return 0
+            why = (granted or {}).get("why") or (granted or {}).get("error") or "refused"
+            say(f"No pass: {why}.")
+            return 1
+    say("Nothing changed. `warden end` ends the session if you want to stop.")
+    return 1
+
+
+def _pick(
+    blocked: list[dict[str, Any]],
+    app: str | None,
+    *,
+    ask: Callable[[str], str],
+    say: Callable[[str], None],
+) -> dict[str, Any] | None:
+    """The blocked key the user means: named on the command line, the only one, or picked
+    from a numbered list."""
+    if app:
+        want = app.strip().casefold()
+        exact = [b for b in blocked if want in (b["key"].casefold(), b["name"].casefold())]
+        some = exact or [
+            b for b in blocked if want in b["name"].casefold() or want in b["key"].casefold()
+        ]
+        if len(some) == 1:
+            return some[0]
+        if not some:
+            listed = ", ".join(_safe(b["name"]) for b in blocked)
+            say(f"{_safe(app)} isn't blocked. Blocked now: {listed}")
+            return None
+        blocked = some
+    elif len(blocked) == 1:
+        only = blocked[0]
+        say(f"Blocked: {_safe(only['name'])} ({_blocked_text(only)})")
+        return only
+    say("Blocked now:")
+    names = [_safe(b["name"]) for b in blocked]
+    pad = max(len(n) for n in names)
+    for i, (b, n) in enumerate(zip(blocked, names, strict=True), 1):
+        say(f"  {i}  {n:<{pad}}  {_blocked_text(b)}")
+    while True:
+        answer = ask("Which one? ").strip()
+        if answer.isdigit() and 1 <= int(answer) <= len(blocked):
+            return blocked[int(answer) - 1]
+        named = [b for b in blocked if answer.casefold() == b["name"].casefold()]
+        if len(named) == 1:
+            return named[0]
+        say(f"Type a number from 1 to {len(blocked)}.")
+
+
+def _blocked_text(b: dict[str, Any]) -> str:
+    strikes = b.get("strikes") or 0
+    return (
+        f"{b['status']}, {strikes} strike{'s' if strikes != 1 else ''}" if strikes else b["status"]
+    )
+
+
+def _pass_line(name: str, reply: dict[str, Any]) -> str:
+    granted = reply["pass"]
+    left = reply.get("overrides_left")
+    tail = "" if left is None else f" {left} override{'s' if left != 1 else ''} left."
+    until = clock_text(granted["until"])
+    return f"Pass: {name} for {granted['minutes']} min, until {until}.{tail}"
+
+
+def _wrapped(prefix: str, text: str, width: int | None) -> str:
+    columns = width or min(shutil.get_terminal_size().columns, 88)
+    return textwrap.fill(
+        _safe(text, 1000),
+        width=max(40, columns),
+        initial_indent=prefix,
+        subsequent_indent=" " * len(prefix),
+    )
+
+
+def _safe(text: object, limit: int = 60) -> str:
+    """Text from the desktop or the model, fit for the terminal: one line, no control
+    characters (so no escape sequences), capped."""
+    return " ".join(_CONTROL.sub(" ", str(text)).split())[:limit]
+
+
+def _thinking(on: bool) -> None:
+    sys.stdout.write("warden is thinking…" if on else "\r\033[K")
+    sys.stdout.flush()
 
 
 def cmd_status(args: argparse.Namespace, socket_path: Path) -> int:
