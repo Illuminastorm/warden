@@ -30,6 +30,13 @@ for n in "$@"; do
   [[ $n =~ ^[0-9]+$ ]] || { echo "$0: not a chunk number: $n" >&2; usage; }
 done
 
+# Run by an orchestrator Claude Code session, this shell carries that session's variables
+# (CLAUDECODE, its session id, its messaging socket and token). The agents are sessions of
+# their own: `claude` refuses to start under CLAUDECODE, and the token is not theirs. Drop
+# them here, so a tmux server started below starts clean, and again in each agent's pane in
+# case the server was started from such a shell before.
+while IFS= read -r var; do unset "$var"; done < <(compgen -e | grep -E '^(CLAUDE.*|AI_AGENT)$' || true)
+
 repo=$(git rev-parse --show-toplevel)
 session=${WARDEN_TMUX_SESSION:-warden-wave}
 agent=${WARDEN_CLAUDE:-claude}
@@ -89,7 +96,8 @@ for n in "$@"; do
   # tmux runs a multi-word command without a shell, so nothing here is re-quoted.
   tmux select-layout -t "$window" tiled # room for the next split
   pane=$(tmux split-window -d -P -F '#{pane_id}' "${where[@]}" -c "$wt" \
-    bash -c '"$@"; exec "${SHELL:-bash}"' wave "$agent" "${flags[@]}" -n "$name" "$prompt")
+    bash -c 'for v in $(compgen -e); do case $v in CLAUDE* | AI_AGENT) unset "$v" ;; esac; done
+      "$@"; exec "${SHELL:-bash}"' wave "$agent" "${flags[@]}" -n "$name" "$prompt")
   tmux set-option -p -t "$pane" @agent "$name"
   tmux select-layout -t "$window" tiled
   echo "$name: $wt"
