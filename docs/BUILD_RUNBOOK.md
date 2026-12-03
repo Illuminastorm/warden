@@ -143,6 +143,7 @@ Done for today if triggers match what you did. Run `warden record` during your o
 Orchestrator, Wave 4. Parallel: Chunk 12 (task profile compiler) and Chunk 15 (status bar).
 Then STOP. I'll do Chunk 13 with you directly.
 ```
+To watch both agents work side by side, start them with `scripts/wave.sh 12 15` instead (see [Watching agents in tmux](#watching-agents-in-tmux)). The orchestrator then only merges.
 **Chunk 13 (agent loop) — you + one agent, no subagents.** Do it interactively: write the system prompt together, look at tool traces from replayed sessions, and decide the harness limits yourself. This is the part judges will ask about.
 
 ### Wave 5
@@ -163,3 +164,22 @@ Then STOP. I'll do Chunk 13 with you directly.
 | Tests pass on fixtures but live output looks wrong | Record a new fixture of the wrong case, add a failing test, then fix |
 | Running out of usage mid-wave | Finish merging what's done; resume the remaining chunks in the next session with the same wave prompt |
 | A wave takes > 2× the estimate | Stop, cut the chunk to its "Done when" minimum, move on |
+
+---
+
+## Watching agents in tmux
+
+In-process subagents can't be watched live. To see every chunk's agent at once, run them as separate Claude Code sessions in tiled tmux panes:
+```bash
+scripts/wave.sh 12 15     # per chunk: worktree ../warden-chunk-<N> on branch chunk-<N>, and a pane; then attaches
+```
+- **Layout:** one window, `agents`, in tmux session `warden-wave`. The chunk panes come first, in order, then an `orchestrator` pane (a shell in the main repo). Each pane's top border shows its name.
+- **Moving around:**
+  - Click a pane to type in it.
+  - Prefix + `z` zooms a pane and back. The prefix is `Ctrl-Space` or `Ctrl-b`.
+  - Prefix + `d` detaches; `tmux attach -t warden-wave` brings it back.
+- **Trust prompt:** a pane may first ask you to trust its new worktree folder. Click it and accept.
+- **Permissions:** agents run with `--permission-mode auto`. Run `WARDEN_CLAUDE_FLAGS= scripts/wave.sh ...` to have them ask before each tool call instead.
+- **When agents finish:** each ends with `DONE` and one unmerged commit on its branch, and its pane drops to a shell in the worktree. Merge one branch at a time, as in the ground rules, either from the orchestrator pane (run `claude` there) or from your own orchestrator session.
+- **Adding chunks:** run the script again; a chunk that already has a pane is skipped.
+- **Afterwards:** `tmux kill-session -t warden-wave`, then `git worktree remove ../warden-chunk-<N>` for each chunk.
