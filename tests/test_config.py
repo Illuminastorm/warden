@@ -69,6 +69,9 @@ def test_documented_defaults_match_the_code() -> None:
         pytest.param('[browser]\nport = "8765"', "port", id="string-port"),
         pytest.param('[browser]\ntoken = "short"', "token", id="short-token"),
         pytest.param('[browser]\nhost = "0.0.0.0"', "host", id="no-host-key"),
+        pytest.param("[triggers]\nspike_cpu_pct = 0", "spike_cpu_pct", id="zero-spike"),
+        pytest.param("[triggers]\nperiodic_s = -5", "periodic_s", id="negative-period"),
+        pytest.param("[triggers]\nsmoothing_s = -1", "smoothing_s", id="negative-smoothing"),
         pytest.param("dry_run =", "Invalid", id="not-toml"),
     ],
 )

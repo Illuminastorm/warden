@@ -41,6 +41,12 @@ written out as a file::
     token = ""              # shared with the extension; "" = generated into browser-token
                             # next to this file (see warden.browser)
 
+    [triggers]              # what wakes Warden up; read by warden.apptable (Chunk 4)
+    smoothing_s = 5         # CPU and GPU use are smoothed over about this long (0 = not at all)
+    spike_cpu_pct = 60      # a spike: smoothed CPU (per core, like top) rises to this...
+    spike_gpu_pct = 40      # ...or smoothed GPU use rises to this
+    periodic_s = 300        # a periodic check this often during a session
+
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
 (``tests/test_config.py`` checks the example against the defaults).
@@ -141,11 +147,22 @@ class BrowserConfig(_Section):
         return self
 
 
+class TriggersConfig(_Section):
+    """When the app table wakes Warden up (BUILD_PLAN Chunk 4): spikes in smoothed CPU or
+    GPU use, and a periodic check."""
+
+    smoothing_s: float = Field(default=5.0, ge=0)
+    spike_cpu_pct: float = Field(default=60.0, gt=0)
+    spike_gpu_pct: float = Field(default=40.0, gt=0)
+    periodic_s: float = Field(default=300.0, gt=0)
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     browser: BrowserConfig = Field(default_factory=BrowserConfig)
+    triggers: TriggersConfig = Field(default_factory=TriggersConfig)
 
 
 def default_config_path() -> Path:
