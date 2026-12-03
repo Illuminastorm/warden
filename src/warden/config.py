@@ -72,6 +72,16 @@ written out as a file::
                             # helpers counted on task without asking the model (not if they
                             # look like a game or use the GPU)
 
+    [override]              # the override conversation; read by warden.agent.override (Chunk 14)
+    max_pass_minutes = 15   # the longest pass the model may grant
+    max_per_session = 3     # passes per session; a denial, or ending the session, uses none
+    max_turns = 6           # model replies per conversation; past them it ends with no pass
+    fallback_minutes = 5    # model unreachable: offer a pass this long on the user's own
+                            # reason, counted like any other (0 = no such offer)
+    think = false           # let the model think first (Ollama): measured 3-10x slower on
+                            # qwen3:8b and no more accurate; the judge keeps [llm.ollama] think
+    reply_timeout_s = 20    # per model answer (with [llm] retries), instead of chat_timeout_s
+
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
 (``tests/test_config.py`` checks the example against the defaults).
@@ -227,6 +237,27 @@ class AgentConfig(_Section):
     )
 
 
+class OverrideConfig(_Section):
+    """The override conversation (BUILD_PLAN Chunk 14): the harness's limits on what the
+    model may grant, which no conversation can change."""
+
+    max_pass_minutes: int = Field(default=15, ge=1, le=240)
+    max_per_session: int = Field(default=3, ge=0, le=50)
+    max_turns: int = Field(default=6, ge=1, le=20)
+    fallback_minutes: int = Field(default=5, ge=0)
+    think: bool = False
+    reply_timeout_s: float = Field(default=20.0, gt=0)
+
+    @model_validator(mode="after")
+    def _fallback_within_the_max(self) -> Self:
+        if self.fallback_minutes > self.max_pass_minutes:
+            raise ValueError(
+                f"fallback_minutes ({self.fallback_minutes}) must not exceed "
+                f"max_pass_minutes ({self.max_pass_minutes})"
+            )
+        return self
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
@@ -236,6 +267,7 @@ class Config(_Section):
     daemon: DaemonConfig = Field(default_factory=DaemonConfig)
     actions: ActionsConfig = Field(default_factory=ActionsConfig)
     agent: AgentConfig = Field(default_factory=AgentConfig)
+    override: OverrideConfig = Field(default_factory=OverrideConfig)
 
 
 def default_config_path() -> Path:
