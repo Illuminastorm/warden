@@ -11,3 +11,6 @@ dist/
 .ruff_cache/
 .coverage
 htmlcov/
+
+# Eval candidates: unlabelled cases from the user's own sessions (warden-eval candidates)
+evals/candidates.jsonl

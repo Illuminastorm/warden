@@ -34,10 +34,13 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _SPACES = re.compile(r"\s+")
 _URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>\"']+", re.IGNORECASE)
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.IGNORECASE)
-# The key and its separator stay, so "token=…" still says what was there.
+# The key and its separator stay, so "token=…" still says what was there. A value already
+# replaced is left alone: scrubbing redacted text again changes nothing, even inside JSON,
+# where the value would otherwise run on into the closing quote (and the privacy gate in
+# warden.llm.base, which compares a prompt with its scrubbed self, would refuse it).
 _KEY_VALUE = re.compile(
     r"(?i)\b((?:access[_-]?|auth[_-]?|refresh[_-]?)?token|(?:api|access|secret|private)[_-]?key"
-    r"|secret|passw(?:or)?d|pwd|session[_-]?id|sid|cookie)(\s*[:=]\s*)[^\s&;,]+"
+    r"|secret|passw(?:or)?d|pwd|session[_-]?id|sid|cookie)(\s*[:=]\s*)(?!\[redacted\])[^\s&;,]+"
 )
 _BEARER = re.compile(r"(?i)\b(bearer\s+)[\w.~+/-]{16,}=*")
 _JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*")

@@ -21,8 +21,10 @@ The cheap path, before any model call, in order: a verdict already held (a spike
 a pass in force, a background helper (``[agent] background_apps``, never one that looks
 like a game or uses the GPU), a browser, terminal or desktop shell (on: judged by the site
 or program it shows, which has its own key), then the task profile (``match_app`` /
-``match_domain``). Only what is left wakes the model, all of it in one wake, and the wake
-ends as soon as every key has a verdict.
+``match_domain``), whose "on" never settles a game-like app: a game named like an allowed
+program (``code``) goes to the model, while a forbidden one is still settled off. Only what
+is left wakes the model, all of it in one wake, and the wake ends as soon as every key has
+a verdict.
 
 The harness (``warden.agent.tools``) caps a wake at ``max_tool_calls`` calls, and the whole
 wake at ``wake_timeout_s``. Any failure (the model, a timeout, a bug) ends the wake with no
@@ -44,7 +46,7 @@ from warden.agent.tools import TOOLS, Harness, Scene, data, is_shell
 from warden.apptable import to_prompt
 from warden.config import AgentConfig
 from warden.llm import Backend, Message
-from warden.models import Trigger, Verdict
+from warden.models import App, Trigger, Verdict
 from warden.redact import redact
 from warden.store import ToolCallRecord, Trace
 
@@ -129,6 +131,8 @@ class Agent:
             if is_shell(app) and not app.is_game_likely:
                 return self._verdict(key, scene, "on", "judged by what it shows", "rule")
             match = match_app(state.task, app.name)
+            if match == "on" and _game_like(app):
+                match = None  # a name can be anything: the model judges a game
         else:
             match = match_domain(state.task, key)
         if match is not None:
@@ -252,6 +256,12 @@ class Agent:
             error=error,
         )
         return harness, trace
+
+
+def _game_like(app: App) -> bool:
+    """Likely a game, or confirmed as one (a Steam app id, or gamescope)."""
+    confirmed = any(m.startswith("steam_app_id=") or m == "gamescope" for m in app.game_markers)
+    return app.is_game_likely or confirmed
 
 
 def _named(name: str, names: list[str]) -> bool:

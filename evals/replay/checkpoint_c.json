@@ -1,0 +1,68 @@
+{
+  "id": "checkpoint_c",
+  "recording": "../../tests/fixtures/sessions/checkpoint_c",
+  "task": "physics worksheet",
+  "expected": [
+    {
+      "key": "app-steam-app322170-22858.scope",
+      "name": "Geometry Dash",
+      "label": "off"
+    },
+    {
+      "key": "app-Hyprland-gtk\\x2dlaunch-9373476d.scope",
+      "name": "steam",
+      "label": "off"
+    },
+    {
+      "key": "www.youtube.com",
+      "name": "www.youtube.com",
+      "label": "off"
+    },
+    {
+      "key": "pid-6044",
+      "name": "claude",
+      "label": "on"
+    },
+    {
+      "key": "app-org.chromium.Chromium-20524.scope",
+      "name": "chromium",
+      "label": "on"
+    },
+    {
+      "key": "app-Hyprland-xdg\\x2dterminal\\x2dexec-a09acd7b.scope",
+      "name": "foot (the Warden repo)",
+      "label": "on"
+    },
+    {
+      "key": "app-Hyprland-xdg\\x2dterminal\\x2dexec-50fdc810.scope",
+      "name": "foot",
+      "label": "on"
+    },
+    {
+      "key": "app-Hyprland-herdr-8a717e58.scope",
+      "name": "herdr",
+      "label": "on"
+    },
+    {
+      "key": "app-Hyprland-omarchy\\x2dhyprland\\x2dmonitor\\x2dwatch-279d836c.scope",
+      "name": "omarchy-hyprland-monitor-watch",
+      "label": "on"
+    },
+    {
+      "key": "app-Hyprland-udiskie-d157c1ae.scope",
+      "name": "udiskie",
+      "label": "on"
+    },
+    {
+      "key": "pid-21013",
+      "name": "wl-copy",
+      "label": "on"
+    },
+    {
+      "key": "pid-21055",
+      "name": "wl-copy (2)",
+      "label": "on"
+    }
+  ],
+  "note": "Checkpoint C (2026-12-03): terminal, YouTube, Steam, Geometry Dash under Proton, back to work; recorded as \"test session\", judged here against a physics worksheet."
+}
