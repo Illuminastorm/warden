@@ -33,6 +33,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from warden.llm.base import (
+    AgentRunner,
     Backend,
     BaseBackend,
     CallKind,
@@ -147,6 +148,10 @@ class RecordingBackend(Backend):
         self.model = inner.model
         self.cassette_dir = Path(cassette_dir)
 
+    def agent_runner(self) -> AgentRunner | None:
+        # A run the agent drives itself has no turns of Warden's to record: it runs live.
+        return self.inner.agent_runner()
+
     async def complete(self, request: ChatRequest, *, kind: CallKind) -> Response:
         response = await self.inner.complete(request, kind=kind)
         try:
@@ -162,6 +167,9 @@ class RecordingBackend(Backend):
         else:
             log.info("llm call recorded: prompt_version=%s file=%s", request.prompt_version, path)
         return response
+
+    async def release(self) -> None:
+        await self.inner.release()
 
     async def aclose(self) -> None:
         await self.inner.aclose()

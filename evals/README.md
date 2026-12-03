@@ -27,6 +27,8 @@ The committed judge, adversarial and replay cassettes are **reference answers**:
 ```bash
 rm -r evals/cassettes/judge evals/cassettes/adversarial evals/cassettes/replay evals/cassettes/override
 uv run warden-eval --backend ollama --record     # or cloud (ANTHROPIC_API_KEY), google (GEMINI_API_KEY)
+uv run warden-eval --backend claude-code         # live on your Claude Code login: judge wakes run in
+                                                 # Claude Code, so they can't be recorded
 uv run warden-eval                               # the same results again, offline
 ```
 

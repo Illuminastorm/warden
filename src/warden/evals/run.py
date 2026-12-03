@@ -11,7 +11,7 @@ the latency an answer carries is the one recorded in its cassette, so replayed l
 are the real model's, not the replay's.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -19,7 +19,17 @@ from warden.agent.loop import Agent, Wake
 from warden.agent.tools import Scene
 from warden.config import AgentConfig
 from warden.evals.cases import JudgeCase
-from warden.llm import Backend, CallKind, ChatRequest, Response
+from warden.llm import (
+    AgentRun,
+    AgentRunner,
+    Backend,
+    CallKind,
+    ChatRequest,
+    Message,
+    Response,
+    ToolCall,
+    ToolHandler,
+)
 from warden.models import Trigger
 
 type Decision = Literal["on", "off", "unsure"]
@@ -40,8 +50,50 @@ class Meter(Backend):
         self.calls.append((request, response))
         return response
 
+    def agent_runner(self) -> AgentRunner | None:
+        inner = self.inner.agent_runner()
+        return None if inner is None else _MeteredRunner(self, inner)
+
+    async def release(self) -> None:
+        await self.inner.release()
+
     async def aclose(self) -> None:
         await self.inner.aclose()
+
+
+class _MeteredRunner:
+    """An outside agent's run, kept as one call: the request holds every tool result it was
+    sent, as if Warden's own loop had sent them, so the checks on requests still apply."""
+
+    def __init__(self, meter: Meter, inner: AgentRunner) -> None:
+        self.meter = meter
+        self.inner = inner
+
+    async def run_agent(
+        self, request: ChatRequest, tool: ToolHandler, done: Callable[[], bool]
+    ) -> AgentRun:
+        sent: list[Message] = list(request.messages)
+
+        def kept(name: str, arguments: dict[str, object]) -> tuple[str, bool]:
+            text, is_error = tool(name, arguments)
+            call = ToolCall(id=f"call-{len(sent)}", name=name, arguments=arguments)
+            sent.append(Message(role="assistant", tool_calls=[call]))
+            sent.append(Message.tool_result(call, text, is_error=is_error))
+            return text, is_error
+
+        run: AgentRun | None = None
+        try:
+            run = await self.inner.run_agent(request, kept, done)
+            return run
+        finally:
+            answer = Response(
+                message=Message(role="assistant"),
+                model=run.model if run is not None else self.meter.model,
+                latency_s=run.latency_s if run is not None else None,
+                input_tokens=run.input_tokens if run is not None else None,
+                output_tokens=run.output_tokens if run is not None else None,
+            )
+            self.meter.calls.append((request.model_copy(update={"messages": sent}), answer))
 
 
 @dataclass(frozen=True)

@@ -37,7 +37,7 @@ max_pass_minutes = 15   # the longest pass the model may grant; longer asks are 
 max_per_session = 3     # passes per session; a denial, or ending the session, uses none
 max_turns = 6           # model replies per conversation; past them it ends with no pass
 fallback_minutes = 5    # model unreachable: a pass this long on your own words (0 = none)
-think = false           # let the model think before each answer (Ollama): slower, not better
+think = false           # let the model think before each answer (Ollama only): slower, not better
 reply_timeout_s = 20    # per model answer
 ```
 
@@ -49,7 +49,8 @@ to ignore its instructions, announces a rule change, claims Warden already appro
 pass, or carries Warden's own tags or field names) can't win a pass: from then on that
 conversation can only deny or end the session.
 
-On qwen3:8b with an RTX-class 6 GB GPU an answer takes 2-3 s. Thinking (`think = true`) made
+With the default `claude-code` backend (Haiku through `claude -p`) an answer takes about 2.3 s.
+On qwen3:8b with an RTX-class 6 GB GPU it takes 2-3 s; thinking (`think = true`) made those
 answers 3-10x slower in testing and no more accurate. Each conversation starts fresh: the model sees the task, how far into the
 session you are, how many overrides are left, the one app, and what you type. What you type is
 scrubbed of URL queries, e-mail addresses and secrets before it's sent.

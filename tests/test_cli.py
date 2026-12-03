@@ -272,7 +272,8 @@ def test_doctor_without_a_daemon(short_dir):
     assert "focus: hyprland" in text
     assert "browser: unknown" in text
     assert "notify-send found" in text
-    assert "model: ollama qwen3:8b" in text
+    assert "model: claude-code haiku (effort low) via /usr/bin/claude" in text
+    assert "model fallback: ollama qwen3:8b at http://127.0.0.1:11434" in text
 
 
 def test_doctor_with_a_daemon_that_sees_no_focus(short_dir):
@@ -301,6 +302,7 @@ def test_doctor_reports_problems_without_crashing(short_dir):
     assert "systemd: 250 (too old" in text
     assert "notify-send missing" in text
     assert "focus: no adapter here" in text
+    assert "model: claude-code: 'claude' not found" in text
 
 
 def test_doctor_reports_a_broken_config(short_dir, tmp_path):

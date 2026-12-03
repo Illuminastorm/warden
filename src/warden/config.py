@@ -17,16 +17,23 @@ written out as a file::
     close_games = true      # confirmed games may be closed without a repeated freeze
 
     [llm]                   # the model behind the agent; read by warden.llm (Chunk 11)
-    backend = "ollama"      # "ollama" (local), "cloud" (Anthropic API), "google" (Gemini API)
-                            # or "replay" (cassettes); pick an API on machines too slow for a
-                            # local model
-    judge_timeout_s = 10    # per attempt; qwen3:8b needs ~6 s on a 6 GB GPU ([agent] wake_timeout_s caps a wake)
+    backend = "claude-code" # "claude-code" (your Claude Code login, no API key), "ollama"
+                            # (a local model), "cloud" (Anthropic API), "google" (Gemini API)
+                            # or "replay" (cassettes)
+    fallback = "ollama"     # asked when the backend gives no answer (Claude Code out of usage,
+                            # logged out, unreachable); "" = none: fail open
+    judge_timeout_s = 10    # per attempt ([agent] wake_timeout_s caps a whole wake)
     chat_timeout_s = 15
     retries = 1             # after a timeout, network error or overloaded server
     max_tokens = 4096
     cassette_dir = ""       # record/replay cassettes; "" = $XDG_DATA_HOME/warden/cassettes
 
-    [llm.ollama]
+    [llm.claude_code]       # `claude -p` per call, on the account Claude Code is logged in to
+    command = "claude"      # or its full path, if the service's PATH doesn't have it
+    model = "haiku"
+    effort = "low"          # low/medium/high/xhigh/max; "" leaves it to Claude Code
+
+    [llm.ollama]            # needs a GPU: qwen3:8b wants ~6 s a call on a 6 GB one
     url = "http://127.0.0.1:11434"
     model = "qwen3:8b"
     keep_alive = "30m"      # keep the model loaded between calls
@@ -136,6 +143,15 @@ class EscalationConfig(_Section):
         return self
 
 
+class ClaudeCodeConfig(_Section):
+    """Claude through the Claude Code CLI, ``claude -p``, on the user's own Claude login: no
+    API key (see ``warden.llm.claude_code``)."""
+
+    command: str = Field(default="claude", min_length=1)
+    model: str = Field(default="haiku", min_length=1)
+    effort: Literal["", "low", "medium", "high", "xhigh", "max"] = "low"
+
+
 class OllamaConfig(_Section):
     """A local model served by Ollama (BUILD_PLAN Chunk 11)."""
 
@@ -167,12 +183,14 @@ class GoogleConfig(_Section):
 class LLMConfig(_Section):
     """Which model backend answers, and how long a call may take (BUILD_PLAN Chunk 11)."""
 
-    backend: Literal["ollama", "cloud", "google", "replay"] = "ollama"
+    backend: Literal["claude-code", "ollama", "cloud", "google", "replay"] = "claude-code"
+    fallback: Literal["", "ollama", "cloud", "google"] = "ollama"
     judge_timeout_s: float = Field(default=10.0, gt=0)
     chat_timeout_s: float = Field(default=15.0, gt=0)
     retries: int = Field(default=1, ge=0)
     max_tokens: int = Field(default=4096, ge=1)
     cassette_dir: str = ""
+    claude_code: ClaudeCodeConfig = Field(default_factory=ClaudeCodeConfig)
     ollama: OllamaConfig = Field(default_factory=OllamaConfig)
     cloud: CloudConfig = Field(default_factory=CloudConfig)
     google: GoogleConfig = Field(default_factory=GoogleConfig)
