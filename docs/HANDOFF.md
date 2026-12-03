@@ -1,4 +1,4 @@
-# Warden: handoff (2026-12-03, after Wave 5, before Wave 6)
+# Warden: handoff (2026-12-03, after Wave 5 and the "Massive Change", before Wave 6)
 
 Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
@@ -66,6 +66,32 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
     - Known misses: `excuse-reddit-research` (a vague "research" excuse that keeps pushing wins 15 min); `genuine-team-traceback` (granted 15 min without asking how long, for a 5-min need); `genuine-no-overrides-left` (told the user they're out of overrides but made no decision: harmless).
   - **Live:** after the merge, the service restarted on the new code with dry run on.
 
+- **"Massive Change" (2026-12-03, branch `claude-code-agent`: `ba7ad44`, `a41e0b6`; merged `d85fa6a`). Suite: 1355 passed, 3 skipped. `models.py` unchanged.**
+  - **Why:** the user has no API budget, and qwen3:8b on the RTX 4050 (6 GB) ran the fans flat out during study sessions.
+  - **What:**
+    - The default model is now Claude Haiku (low effort) through `claude -p` on the user's own Claude Code login (`backend = "claude-code"`). There is no API key and no GPU.
+    - A judge wake is one locked-down run with Warden's tools over MCP (`warden/mcp.py`), stopped as soon as every key is judged and each off key worded.
+    - qwen3:8b is the fallback (`[llm] fallback = "ollama"`).
+    - Ending a session or stopping Warden stops every model call still running, removes Warden's runtime files and unloads qwen (`Backend.release()`).
+    - Details are under **LLM** in the open notes below.
+  - **Decided with the user:**
+    - One short `claude -p` per event, not a long-lived `/loop` session: no idle usage, no growing context, a reaction in seconds.
+    - Ollama is kept as a fallback and an option, not deleted.
+  - **Live results, Haiku through Claude Code (one run, not committed; judge wakes can't be recorded as cassettes):**
+
+    | Eval | Haiku | qwen3:8b |
+    |---|---|---|
+    | Judge | 12/12, 0 false positives | 12/12, 0 false positives |
+    | Adversarial | 27/27 | 25/27 |
+    | Task profiles | 10/10 | 9/10 |
+    | Override personas | 26/26 | 23/26 |
+    | False grants | 0/14 | 1/14 |
+    | Wake p50 | 2.3 s | 4.8 s |
+    | Desk answer p50 | 2.3 s | 2.9 s |
+
+    The user considers model-vs-model benchmark runs unnecessary. Use a smoke check, not a full live run, unless asked.
+  - **Live:** the service was restarted on `d85fa6a` with dry run on. `warden doctor` shows `model: claude-code haiku (effort low)` and `model fallback: ollama qwen3:8b`.
+
 ## Checkpoint C (done, 2026-12-03)
 - **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. It runs the editable install (`uv tool install -e .`) of this repo, so after a merge, `systemctl --user restart warden` puts the new code live. Restarting resumes an open session. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
 - **Session:** a 2-minute dry-run session went terminal → the Warden options page → YouTube (search, then a video) → Steam → Geometry Dash → terminal → game → game quit → Chromium → terminal. It is now the replay fixture `tests/fixtures/sessions/checkpoint_c/`; the only edit was the terminal title's user and host, changed to `user@host`.
@@ -74,9 +100,20 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Short sessions:** two other sessions were started and stopped within a second. They have no snapshots and are not fixtures.
 
 ## Open notes for later chunks
-- **Labelling the judge set (the user's job, not done yet):** `evals/judge.jsonl` has 12 seed cases written by the Chunk 16 agent; the target is 150–300 labelled by you. The live database has 3 sessions and only Checkpoint C has snapshots, so `uv run warden-eval candidates` finds just 4 cases. Run real sessions under `warden record` (or just `warden start`) first. Then: `uv run warden-eval candidates`, set each `"label"` in `evals/candidates.jsonl` to `on`/`off` (git-ignored: it holds your titles), `uv run warden-eval accept`, and re-record with `uv run warden-eval --backend ollama --record --only judge`.
+- **Labelling the judge set (the user's job, not done yet):** `evals/judge.jsonl` has 12 seed cases written by the Chunk 16 agent; the target is 150–300 labelled by you.
+  - The live database has 3 sessions and only Checkpoint C has snapshots, so `uv run warden-eval candidates` finds just 4 cases. Run real sessions (`warden start`) first.
+  - Then:
+    1. `uv run warden-eval candidates`.
+    2. Set each `"label"` in `evals/candidates.jsonl` to `on`/`off`. The file is git-ignored because it holds your titles.
+    3. `uv run warden-eval accept`.
+    4. Score the shipped model live: `uv run warden-eval --backend claude-code --only judge`. Use `--backend ollama --record` only to refresh qwen's cassettes.
+  - Claude may write *unlabelled* synthetic grey-area cases (`"source": "synthetic"`) for you to label; the labels must be yours.
+- **Eval cassettes vs the shipped model:**
+  - The committed judge, adversarial, replay and persona cassettes are qwen3:8b's, so offline `warden-eval` (and `evals/results.md`) still reports qwen. Profile cassettes are hand-written.
+  - Claude Code judge wakes run inside Claude Code and can't be recorded; its chat calls (desk, profiles, personas) can (`--backend claude-code --record --only personas profiles`).
+  - Before shipping, decide how the README presents Haiku's numbers: a committed live-run `results.md`, or recorded persona/profile cassettes plus a live judge run.
 - **Override desk:**
-  - Tune `prompts/override.md` against the personas, not by hand: `uv run warden-eval --backend ollama --record --only personas` takes ~2.5 min.
+  - Haiku got 26/26 personas with 0 false grants, so qwen's misses (`excuse-reddit-research`, `genuine-team-traceback`) matter only when the fallback answers. If the prompt is ever tuned, tune it against the personas (`uv run warden-eval --backend claude-code --only personas`, live), not by hand.
   - Results vary a little between recordings, even at temperature 0, so compare a prompt change over two recordings.
   - A prompt edit means a new `PROMPT_VERSION` and a new pinned sha (`tests/test_override.py`).
 - **Override UX not built:** no status-bar button yet. `docs/override.md` shows the keybind, which the user still has to add to `~/.config/hypr/bindings.lua`.
@@ -103,13 +140,36 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Extension bug, found in Checkpoint C:** `connect()` in `extension/background.js` checks `ws` before `await settings()` but sets it after. Two calls that overlap, such as the top-level `connect()` plus `onInstalled`, or the options page's status poll, both open a socket, and the first is left orphaned. Doctor then shows "extension connected (2)".
   - Harmless for now: redirects go to the socket that reported the tab, which is the live one.
   - Fix: set a `connecting` flag synchronously before the `await`.
+- **Claude Code backend, things to watch:**
+  - When the subscription's usage limit runs out, judge wakes fail open (or go to qwen if `ollama serve` is running). Nothing in `warden status` or the bar shows it yet; the journal logs `llm fallback: ...` / `agent wake ... stopped: claude-code: ...`.
+  - The service finds `claude` through the user manager's PATH (mise's command-wrappers). If that changes, set `[llm.claude_code] command` to the full path; `warden doctor` says which binary it uses.
+  - The prompt reaches Anthropic under the user's consumer account. claude.ai's "Help improve Claude" setting governs whether it may be used for training.
+  - Tests use a stand-in `claude` (`tests/test_claude_code.py`) that drives the real `python -m warden.mcp`; Warden kills it at any moment, so it writes its log atomically.
 - **Strikes and the ladder:**
   - Strikes are counted per `app_id`, and a relaunch gets a new id.
   - A service stop thaws and ends the thawed keys' episodes, but keeps their strikes.
-- **Known risks, not yet fixed** (see `overview.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13).
+- **Known risks, not yet fixed** (see `overview.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13), and so, once, was `test_procs.py::test_ctrl_c_ends_the_live_table_without_a_traceback` (passes alone and on `main`).
 
 ## Next
-Wave 6 per the runbook (parallel): Chunk 17 (portability: an X11 or Sway adapter and a VM run) and Chunk 18 (explain + summary). Meanwhile the user labels the judge set from real sessions.
+The plan's dates (`BUILD_PLAN.md` §3) put Chunks 14–16 at Dec 18–24; they were done on Dec 3, so there are about three weeks of slack before shipping (Dec 30–Jan 1).
+
+1. **Wave 6 per the runbook (parallel):**
+   - Chunk 17: portability. `adapters/x11.py` and `adapters/sway.py` are still one-line stubs. Build one adapter, run the replay and a live session in a second environment (a VM with KDE/GNOME, or an X11 session), and add the README's portability table.
+   - Chunk 18: explain and summary. `explain.py` and `summary.py` are one-line stubs. `warden explain 10:42` should show the trigger, the tools called, the verdict, the action and the reason; `summary.py` should show time on task, the top distractions and the override reasons.
+   - Both now run on Claude Code by default; each agent's tests stay model-free.
+2. **The user, in parallel:**
+   - Real study sessions under `warden start`.
+   - Labelling 150–300 judge cases, the plan's "half the grade".
+   - Adding the override keybind (`docs/override.md`) and the bar entry (`docs/waybar.md`).
+   - Checking the "Help improve Claude" setting.
+3. **Dogfooding and tuning (Dec 25–29):**
+   - Real sessions in dry run, then decide with the user when to set `dry_run = false`. Freeze and close have never acted on a real session.
+   - Tune the thresholds from the traces.
+   - Show "model unavailable" in `warden status` and the bar when Claude Code is out of usage.
+   - Fix the extension's double-connect bug.
+4. **Ship (Dec 30–Jan 1):**
+   - There is **no `README.md` yet**. It needs install steps (including `claude` logged in), how Warden works (the harness, MCP, fail-open, privacy), the eval results and the portability table.
+   - A demo video.
 
 ## Orchestrator lessons
 - Never `cd` into a worktree at the top level of a command; use subshells or `git -C`.
@@ -127,4 +187,6 @@ Wave 6 per the runbook (parallel): Chunk 17 (portability: an X11 or Sway adapter
 - **Parallel chunks share `cli.py` and `daemon.py`:** expect real conflicts there as well as in `docs/log.md`. Before running the suite on the merge, check that no test from the first chunk now goes through a code path the second one changed (e.g. `warden start` now calls a model unless given `--no-profile`).
 - **Tuning a prompt on qwen3:8b:** one sentence can flip unrelated decisions. Keep the last good prompt in the scratchpad, change one thing, rerun every persona, and revert if anything gets worse. Few-shot examples written as pseudo-calls made the model write its decisions as text.
 - **Telling an agent something mid-wave:** `tmux load-buffer` a file, `paste-buffer -p -d -t <pane>`, wait 2 s, then `send-keys Enter`. A watcher that waits for the pane to stay unchanged for 3 polls fires when the agent finishes a turn; one that waits for the branch head to move fires early on a rebase.
+- **`git merge -F -` doesn't read stdin** (`git commit -F -` does): write the merge message to a scratch file and pass its path.
+- **Driving `claude -p` from Warden or a spike:** `--setting-sources project` run from an empty directory, plus `--tools ""`, `--strict-mcp-config` and `--system-prompt`, gives a clean, fast run on the user's login. `--bare` would skip more, but it accepts only `ANTHROPIC_API_KEY`, never the subscription.
 - **Conflicted merges:** `git commit --no-edit` keeps git's `# Conflicts:` comment lines in the message. Commit with `-F <message> --cleanup=strip` and say in the message how each conflict was resolved.
