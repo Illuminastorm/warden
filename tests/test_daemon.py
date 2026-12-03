@@ -1,0 +1,478 @@
+"""The daemon (Chunk 6) with fixture processes, a fake clock, a fake focus adapter and a fake
+browser, logging into a real SQLite store in a temp dir. No desktop is touched."""
+
+import asyncio
+import shutil
+import tempfile
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import pytest
+
+from warden.adapters.base import FocusAdapter, FocusEvent
+from warden.config import Config, DaemonConfig
+from warden.control import ControlError, request
+from warden.daemon import Daemon, SessionError
+from warden.models import BrowserTab, ProcInfo
+from warden.sensors.procs import load_fixture
+from warden.store import Store
+
+FIXTURES = Path(__file__).parent / "fixtures"
+T0 = 1_796_212_200.0
+CHROMIUM = "app-org.chromium.Chromium-46469.scope"
+CLAUDE_DESKTOP = "app-com.anthropic.Claude-4451.scope"
+
+
+def procs(name: str) -> list[ProcInfo]:
+    return load_fixture(FIXTURES / f"{name}.json")
+
+
+class Clock:
+    def __init__(self, now: float = T0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class FakeSense:
+    """Hands out a fixture's processes; counts calls; can be made to fail."""
+
+    def __init__(self, name: str = "idle") -> None:
+        self.procs = procs(name)
+        self.calls = 0
+        self.error: Exception | None = None
+
+    def use(self, name: str) -> None:
+        self.procs = procs(name)
+
+    def __call__(self) -> tuple[list[ProcInfo], dict[int, float | None]]:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.procs, {}
+
+
+class FakeFocus(FocusAdapter):
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.queue: asyncio.Queue[FocusEvent] = asyncio.Queue()
+
+    async def events(self) -> AsyncIterator[FocusEvent]:
+        while True:
+            yield await self.queue.get()
+
+
+class FakeBrowser:
+    def __init__(self) -> None:
+        self.latest: BrowserTab | None = None
+        self.queue: asyncio.Queue[BrowserTab] = asyncio.Queue()
+
+    @property
+    def connected(self) -> int:
+        return 1
+
+    async def events(self) -> AsyncIterator[BrowserTab]:
+        while True:
+            yield await self.queue.get()
+
+
+@pytest.fixture
+def short_dir() -> Iterator[Path]:
+    path = Path(tempfile.mkdtemp(prefix="wd-"))
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
+@pytest.fixture
+def store(tmp_path) -> Iterator[Store]:
+    with Store(tmp_path / "warden.db") as s:
+        yield s
+
+
+class Rig:
+    def __init__(self, store: Store, short_dir: Path, **daemon_kwargs) -> None:
+        self.clock = Clock()
+        self.sense = FakeSense()
+        self.focus = FakeFocus()
+        self.browser = FakeBrowser()
+        self.store = store
+        kwargs = {
+            "socket_path": short_dir / "warden.sock",
+            "sense": self.sense,
+            "focus_detect": lambda: self.focus,
+            "browser": self.browser,
+            "clock": self.clock,
+            "autotick": False,
+        }
+        kwargs.update(daemon_kwargs)
+        self.daemon = Daemon(Config(), store, **kwargs)
+
+    async def tick(self, seconds: float = 2.0):
+        self.clock.now += seconds
+        return await self.daemon.tick()
+
+
+@pytest.fixture
+async def rig(store, short_dir) -> AsyncIterator[Rig]:
+    r = Rig(store, short_dir)
+    yield r
+    await r.daemon.shutdown()
+
+
+def kinds(triggers) -> list[tuple[str, str | None]]:
+    return [(t.kind, t.app_id) for t in triggers]
+
+
+async def settle() -> None:
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+# --- no session, no sensing -----------------------------------------------------------------
+
+
+async def test_without_a_session_nothing_is_sensed_or_logged(rig):
+    for _ in range(5):
+        assert await rig.tick() == []
+    assert rig.sense.calls == 0
+    assert rig.store.sessions() == []
+
+
+async def test_without_a_session_tab_reports_are_dropped(rig):
+    await rig.daemon.on_tab(tab("youtube.com"))
+    await rig.daemon.on_focus(FocusEvent(pid=1, title="x", ts=T0))
+    assert rig.store.events() == []
+
+
+# --- a session ------------------------------------------------------------------------------
+
+
+async def test_a_session_starts_with_one_session_start_trigger(rig):
+    state = await rig.daemon.start_session("physics worksheet", 45)
+    assert state.task.task == "physics worksheet"
+    assert state.ends_at == state.started_at + 45 * 60
+    assert rig.store.session(state.session_id) is not None
+
+    first = await rig.tick()
+    assert kinds(first) == [("session_start", None)]
+    assert first[0].detail == {"apps": 8}
+    assert await rig.tick() == []  # the first snapshot's apps count as seen
+
+    rig.sense.use("browser")
+    assert kinds(await rig.tick()) == [("new_app", CHROMIUM)]
+    logged = rig.store.triggers(state.session_id)
+    assert kinds(logged) == [("session_start", None), ("new_app", CHROMIUM)]
+
+
+async def test_focus_events_are_logged_redacted_and_move_the_focus(rig):
+    state = await rig.daemon.start_session("physics worksheet", 45)
+    await rig.tick()
+    rig.focus.queue.put_nowait(
+        FocusEvent(pid=4451, title="Mail - jane@example.com", ts=rig.clock.now)
+    )
+    await settle()
+    [event] = rig.store.events(state.session_id)
+    assert event.kind == "focus"
+    assert event.data["pid"] == 4451
+    assert "jane@example.com" not in str(event.data["title"])
+
+    assert kinds(await rig.tick()) == [("focus_change", CLAUDE_DESKTOP)]
+    focused = rig.daemon.status()["session"]["focused"]
+    assert focused["app_id"] == CLAUDE_DESKTOP
+    assert "jane@example.com" not in focused["title"]
+
+
+def tab(domain: str, *, focused: bool = True, tab_id: int = 1, ts: float = T0) -> BrowserTab:
+    return BrowserTab(
+        ts=ts, domain=domain, path="/p?q=secret", title="t", tab_id=tab_id, focused=focused
+    )
+
+
+async def test_tab_reports_are_logged_and_a_new_site_triggers(rig):
+    state = await rig.daemon.start_session("physics worksheet", 45)
+    await rig.daemon.on_tab(tab("en.wikipedia.org"))
+    await rig.daemon.on_tab(tab("en.wikipedia.org", tab_id=2))
+    await rig.daemon.on_tab(tab("youtube.com", focused=False))
+    await rig.daemon.on_tab(tab("youtube.com"))
+    events = rig.store.events(state.session_id)
+    assert [e.kind for e in events] == ["browser_tab"] * 4
+    assert all(e.data["path"] == "/p" for e in events)  # query stripped again
+    assert kinds(rig.store.triggers(state.session_id)) == [
+        ("tab_change", "en.wikipedia.org"),
+        ("tab_change", "youtube.com"),
+    ]
+
+
+async def test_the_browser_loop_feeds_tabs_in(store, short_dir):
+    r = Rig(store, short_dir)
+    try:
+        ready = asyncio.Event()
+        runner = asyncio.create_task(r.daemon.run(ready=ready))
+        await asyncio.wait_for(ready.wait(), 2)
+        state = await r.daemon.start_session("t", 5)
+        r.browser.queue.put_nowait(tab("youtube.com"))
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            if store.triggers(state.session_id):
+                break
+        assert kinds(store.triggers(state.session_id)) == [("tab_change", "youtube.com")]
+    finally:
+        r.daemon.stop()
+        await asyncio.wait_for(runner, 2)
+
+
+async def test_the_tab_open_at_start_counts_as_seen(rig):
+    rig.browser.latest = tab("youtube.com")
+    state = await rig.daemon.start_session("t", 5)
+    await rig.daemon.on_tab(tab("youtube.com", tab_id=3))  # same site: nothing new
+    assert rig.store.triggers(state.session_id) == []
+
+
+async def test_periodic_checks_every_five_minutes(rig):
+    state = await rig.daemon.start_session("t", 45)
+    await rig.tick()
+    found = []
+    for _ in range(330):  # 11 minutes
+        found += await rig.tick()
+    assert kinds(found) == [("periodic", None), ("periodic", None)]
+    assert len(rig.store.triggers(state.session_id)) == 3
+
+
+async def test_the_session_ends_when_its_time_is_up(rig):
+    state = await rig.daemon.start_session("t", 1)
+    await rig.tick()
+    rig.clock.now = state.ends_at + 0.5
+    assert await rig.daemon.tick() == []
+    record = rig.store.session(state.session_id)
+    assert record is not None
+    assert record.ended_at == state.ends_at
+    assert rig.daemon.status()["session"] is None
+    assert rig.store.overrides(state.session_id) == []  # time up is no override
+    calls = rig.sense.calls
+    await rig.tick()
+    assert rig.sense.calls == calls  # nothing sensed after the end
+
+
+async def test_stopping_early_is_logged_as_an_override(rig):
+    state = await rig.daemon.start_session("t", 30)
+    await rig.tick()
+    stopped = await rig.daemon.stop_session()
+    assert stopped is not None
+    record = rig.store.session(state.session_id)
+    assert record is not None
+    assert record.ended_at == rig.clock.now
+    [override] = rig.store.overrides(state.session_id)
+    assert (override.action, override.app_id, override.reason) == (
+        "end_session",
+        None,
+        "warden stop",
+    )
+    assert await rig.daemon.stop_session() is None
+
+
+@pytest.mark.parametrize(
+    ("task", "minutes", "complaint"),
+    [
+        ("", 10, "empty"),
+        ("   \n\t ", 10, "empty"),
+        (42, 10, "text"),
+        ("x" * 201, 10, "too long"),
+        ("t", 0, "whole number"),
+        ("t", 481, "whole number"),
+        ("t", 2.5, "whole number"),
+        ("t", True, "whole number"),
+        ("t", "45", "whole number"),
+    ],
+)
+async def test_bad_session_arguments_are_refused(rig, task, minutes, complaint):
+    with pytest.raises(SessionError, match=complaint):
+        await rig.daemon.start_session(task, minutes)
+    assert rig.store.sessions() == []
+
+
+async def test_control_characters_leave_the_task(rig):
+    state = await rig.daemon.start_session("physics\nworksheet\x1b[2J", 10)
+    assert state.task.task == "physics worksheet [2J"
+
+
+async def test_one_session_at_a_time(rig):
+    await rig.daemon.start_session("first", 10)
+    with pytest.raises(SessionError, match="already running"):
+        await rig.daemon.start_session("second", 10)
+
+
+async def test_max_minutes_comes_from_config(store, short_dir):
+    r = Rig(store, short_dir)
+    r.daemon.config = Config(daemon=DaemonConfig(max_minutes=30))
+    with pytest.raises(SessionError, match="1 to 30"):
+        await r.daemon.start_session("t", 31)
+
+
+# --- logging snapshots ----------------------------------------------------------------------
+
+
+async def test_an_unchanged_table_is_logged_every_ten_seconds(rig):
+    state = await rig.daemon.start_session("t", 45)
+    for _ in range(16):  # 32 s of 2 s ticks
+        await rig.tick()
+    times = [s.ts - T0 for s in rig.store.snapshots(state.session_id)]
+    assert times == [2, 12, 22, 32]
+
+
+async def test_a_changed_table_is_logged_at_once(rig):
+    state = await rig.daemon.start_session("t", 45)
+    await rig.tick()
+    await rig.tick()
+    rig.sense.use("browser")
+    await rig.tick()  # Chromium appears
+    rig.focus.queue.put_nowait(FocusEvent(pid=46469, title="t", ts=rig.clock.now))
+    await settle()
+    await rig.tick()  # focus moves
+    times = [s.ts - T0 for s in rig.store.snapshots(state.session_id)]
+    assert times == [2, 6, 8]
+
+
+# --- failing open ---------------------------------------------------------------------------
+
+
+async def test_a_sensing_failure_skips_the_tick(rig, caplog):
+    state = await rig.daemon.start_session("t", 45)
+    await rig.tick()
+    rig.sense.error = OSError("proc went away")
+    assert await rig.tick() == []
+    assert "sensing failed" in caplog.text
+    rig.sense.error = None
+    rig.sense.use("browser")
+    assert kinds(await rig.tick()) == [("new_app", CHROMIUM)]
+    assert rig.daemon.status()["session"]["id"] == state.session_id
+
+
+async def test_a_store_failure_loses_the_row_not_the_session(rig, caplog, monkeypatch):
+    await rig.daemon.start_session("t", 45)
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(rig.store, "log_trigger", broken)
+    assert kinds(await rig.tick()) == [("session_start", None)]
+    assert "log_trigger failed" in caplog.text
+
+
+async def test_a_failing_focus_adapter_is_dropped(store, short_dir, caplog):
+    class Broken(FocusAdapter):
+        name = "broken"
+
+        async def events(self):
+            raise RuntimeError("socket exploded")
+            yield  # pragma: no cover
+
+    r = Rig(store, short_dir, focus_detect=Broken)
+    await r.daemon.start_session("t", 45)
+    await settle()
+    assert "carrying on without focus" in caplog.text
+    assert kinds(await r.tick()) == [("session_start", None)]
+    await r.daemon.shutdown()
+
+
+async def test_no_focus_adapter_is_fine(store, short_dir):
+    r = Rig(store, short_dir, focus_detect=lambda: None)
+    await r.daemon.start_session("t", 45)
+    assert kinds(await r.tick()) == [("session_start", None)]
+    assert r.daemon.status()["session"]["focus_adapter"] is None
+    await r.daemon.shutdown()
+
+
+# --- restarts -------------------------------------------------------------------------------
+
+
+async def test_a_restarted_daemon_resumes_the_session(store, short_dir):
+    first = Rig(store, short_dir)
+    state = await first.daemon.start_session("t", 45)
+    await first.tick()
+    await first.daemon.shutdown()  # the service stops; the session is not over
+
+    second = Rig(store, short_dir)
+    second.clock.now = T0 + 600
+    resumed = await second.daemon.resume()
+    assert resumed is not None
+    assert resumed.session_id == state.session_id
+    assert kinds(await second.tick()) == [("session_start", None)]  # a fresh look
+    await second.daemon.shutdown()
+
+
+async def test_an_expired_unfinished_session_is_closed_at_its_end(store, short_dir):
+    first = Rig(store, short_dir)
+    state = await first.daemon.start_session("t", 5)
+    await first.daemon.shutdown()
+
+    second = Rig(store, short_dir)
+    second.clock.now = T0 + 3600
+    assert await second.daemon.resume() is None
+    record = store.session(state.session_id)
+    assert record is not None
+    assert record.ended_at == state.ends_at
+
+
+# --- the control socket and the background loop ---------------------------------------------
+
+
+async def test_the_daemon_serves_its_socket_and_ticks_on_its_own(store, short_dir):
+    sleeps = []
+
+    async def fast_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        await asyncio.sleep(0.005)
+
+    r = Rig(store, short_dir, autotick=True, sleep=fast_sleep)
+    ready = asyncio.Event()
+    runner = asyncio.create_task(r.daemon.run(ready=ready))
+    try:
+        await asyncio.wait_for(ready.wait(), 2)
+        path = r.daemon.socket_path
+        assert (await asyncio.to_thread(request, "ping", path=path))["ok"] is True
+        status = (await asyncio.to_thread(request, "status", path=path))["status"]
+        assert status["session"] is None
+        assert status["dry_run"] is True
+        assert status["browser"] == {"listening": True, "connected": 1}
+        assert status["focus_adapter"] == "fake"
+
+        reply = await asyncio.to_thread(request, "start", path=path, task="essay", minutes=25)
+        assert reply["ok"] is True
+        assert reply["status"]["session"]["task"] == "essay"
+        session_id = reply["status"]["session"]["id"]
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+            if store.triggers(session_id):
+                break
+        assert kinds(store.triggers(session_id))[0] == ("session_start", None)
+        assert sleeps[0] == 2.0  # [daemon] tick_s
+
+        again = await asyncio.to_thread(request, "start", path=path, task="x", minutes=5)
+        assert again["ok"] is False
+        assert "already running" in again["error"]
+        bad = await asyncio.to_thread(request, "nonsense", path=path)
+        assert bad["ok"] is False
+
+        stopped = await asyncio.to_thread(request, "stop", path=path)
+        assert stopped["stopped"] is True
+        assert stopped["status"]["session"] is None
+    finally:
+        r.daemon.stop()
+        await asyncio.wait_for(runner, 2)
+    assert not r.daemon.socket_path.exists()
+
+
+async def test_a_second_daemon_on_the_same_socket_refuses_to_start(store, short_dir):
+    first = Rig(store, short_dir)
+    ready = asyncio.Event()
+    runner = asyncio.create_task(first.daemon.run(ready=ready))
+    try:
+        await asyncio.wait_for(ready.wait(), 2)
+        second = Rig(store, short_dir)
+        with pytest.raises(ControlError, match="already running"):
+            await second.daemon.run()
+    finally:
+        first.daemon.stop()
+        await asyncio.wait_for(runner, 2)
