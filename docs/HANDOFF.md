@@ -1,6 +1,6 @@
 # Warden: handoff (2026-12-03, after Checkpoint C, before Wave 4)
 
-Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. Left uncommitted on purpose (not Wave 3's): the runbook's tmux section and `scripts/wave.sh`.
+Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
 ## Done
 - **Waves 0–2 and Checkpoints A–B:** see `docs/log.md`. Tag `models-v1` is `c0f30d7`. Fixtures: `idle`, `browser`, `terminal_app` and `game` (Geometry Dash under Proton, AppId 322170).
@@ -21,7 +21,7 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
   - Live smoke tests passed on Hyprland against a scratch DB. The real freeze/thaw/close tests run on a `systemd-run --user --scope sleep 600` dummy.
 
 ## Checkpoint C (done, 2026-12-03)
-- **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
+- **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. It runs the editable install (`uv tool install -e .`) of this repo, so after a merge, `systemctl --user restart warden` puts the new code live. Restarting resumes an open session. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
 - **Session:** a 2-minute dry-run session went terminal → the Warden options page → YouTube (search, then a video) → Steam → Geometry Dash → terminal → game → game quit → Chromium → terminal. It is now the replay fixture `tests/fixtures/sessions/checkpoint_c/`; the only edit was the terminal title's user and host, changed to `user@host`.
 - **Triggers:** 1 `session_start`, 12 `focus_change`, 1 `tab_change` (`www.youtube.com`; later page changes on the same domain don't re-fire), and 2 `new_app` (Steam, and the game with `game_likely` and `steam_app_id=322170`). There were 4 CPU `spike`s: Chromium ×2, Steam and the game. No actions, as expected.
 - **Replay:** `tests/test_recording_checkpoint_c.py` checks that replaying the logged snapshots reproduces the live trigger log exactly, spikes aside. Spikes come from the same apps but can fall on other snapshots, because unchanged tables are only logged every 10 s.
@@ -55,10 +55,14 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 
 ## Next
 Wave 4 per the runbook: Chunks 12 and 15 in parallel, then stop. Chunk 13 is done interactively with the user.
+- **Watching the agents:** the user runs `scripts/wave.sh 12 15` from the repo. This gives each chunk a worktree (`../warden-chunk-<N>`, branch `chunk-<N>`) and an interactive `claude` pane, tiled with an orchestrator pane in tmux session `warden-wave`.
+- **Merging:** when both panes say `DONE`, merge as usual: one branch at a time, with the models-v1 check and the full suite after each. Expect a conflict in `docs/log.md`, since both agents append to it; keep both entries. Then remove the worktrees.
 
 ## Orchestrator lessons
 - Never `cd` into a worktree at the top level of a command; use subshells or `git -C`.
 - `pkill -f <pattern>` matches the calling shell's own command line too; kill by PID instead.
 - Unix socket paths are capped at 108 bytes, and this session's scratchpad path is long, so keep live-test socket paths short.
 - Tests keep the real `XDG_RUNTIME_DIR` (for `systemctl --user`). `tests/conftest.py` therefore points the freeze ledger at a temp file, and every daemon test passes its own socket path.
+- The user's tmux uses `base-index 1` and prefix `Ctrl-Space` (`Ctrl-b` also works). Address windows and panes by name or id, not by number.
+- To test `wave.sh` without touching the user's tmux, run it in a scratch clone with `TMUX_TMPDIR` set to a short `mktemp -d` path (the socket path limit again) and `WARDEN_CLAUDE` set to a stub.
 - Async tests that wait on the store must poll (it writes from a worker thread); `sleep(0)` loops were flaky under load.
