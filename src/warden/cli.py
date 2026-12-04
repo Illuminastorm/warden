@@ -2,6 +2,7 @@
 
     warden daemon                    run the service in the foreground (systemd runs this)
     warden start "physics worksheet" 45m   (or "physics worksheet, 45 min"; -y, --no-profile)
+    warden profile "physics worksheet" 45m [--json]   compile a task profile; start nothing
     warden end [--reason TEXT]       end the session now, no model involved (logged; `stop` too)
     warden override [APP]            ask for a blocked app back: a short talk with the model
     warden status [--json|--waybar [--plain]]
@@ -12,18 +13,25 @@
     warden summary [--date YYYY-MM-DD | --session ID] [--json]   a day at a glance
     warden thaw-all                  thaw everything Warden froze (the unit's ExecStopPost)
 
-Every command but ``daemon``, ``doctor``, ``record``, ``explain`` and ``summary`` talks to
-the daemon over the control socket (``warden.control``). ``status --waybar`` always prints
-one JSON line for a Waybar ``custom`` module (``return-type: json``), "Warden off" when the
-daemon is down; ``--plain`` leaves out Pango markup, for omarchy-shell (``warden.status``,
-docs/waybar.md). ``status``, the bar and ``doctor`` also say when the model isn't answering
-(Claude Code out of usage, say) or the fallback answers for it: the daemon learns it from the
-calls it makes anyway, and ``doctor`` itself never contacts the model.
+Every command but ``daemon``, ``profile``, ``doctor``, ``record``, ``explain`` and ``summary``
+talks to the daemon over the control socket (``warden.control``). ``status --waybar`` always
+prints one JSON line for a Waybar ``custom`` module (``return-type: json``), "Warden off"
+when the daemon is down; ``--plain`` leaves out Pango markup, for omarchy-shell
+(``warden.status``, docs/waybar.md). ``status``, the bar and ``doctor`` also say when the
+model isn't answering (Claude Code out of usage, say) or the fallback answers for it: the
+daemon learns it from the calls it makes anyway, and ``doctor`` itself never contacts the
+model.
 
 ``start`` first compiles the task profile (Chunk 12, ``warden.agent.profile``) with the
 model in ``[llm]`` and shows it; at a terminal it then asks whether to start with it, edit
 it, or not start (``-y`` doesn't ask). If the model can't be asked, the profile is empty
 (fail open) and the user may still fill it in. ``--no-profile`` asks no model.
+
+``profile`` (Chunk 19) compiles the same profile and prints it, and starts nothing: the
+window's Start tab runs ``warden profile TASK 45m --json`` and lets the user edit the lists
+before it sends ``start``. ``--json`` prints only ``{"profile": {...}, "compiled": true,
+"error": null}`` on stdout; it fails open like ``start``: when the model can't be asked,
+``compiled`` is false, the lists are empty, ``error`` says why in one line, and it exits 0.
 
 ``end`` (Chunk 14) always works and never asks a model: at a terminal it asks why (Enter
 skips), and the reason is logged with the session. ``stop`` is its old name.
@@ -154,6 +162,21 @@ def _parser() -> argparse.ArgumentParser:
         help="ask no model: start with an empty task profile (the agent judges every app)",
     )
     start.set_defaults(run=cmd_start)
+
+    profile = sub.add_parser(
+        "profile",
+        help='compile a task profile and print it; start nothing: warden profile "task" 45m',
+    )
+    profile.add_argument(
+        "task", help='what you are working on (it may end with the duration: "essay, 45 min")'
+    )
+    profile.add_argument(
+        "duration", nargs="?", type=_duration_arg, help="45m, 2h, 1h30m or minutes"
+    )
+    profile.add_argument(
+        "--json", action="store_true", help="only JSON on stdout; exit 0 even if the model fails"
+    )
+    profile.set_defaults(run=cmd_profile)
 
     for name, text in (
         ("end", "end the session now, with no model involved"),
@@ -366,6 +389,64 @@ def _compile_profile(config: LLMConfig, task: str, minutes: int) -> TaskProfile:
         print(f"warden: couldn't compile a task profile: {e}", file=sys.stderr)
         print("The profile is empty: the agent will judge each app as it comes up.")
         return empty_profile(task, minutes)
+
+
+def cmd_profile(args: argparse.Namespace, socket_path: Path) -> int:
+    """Compile the task profile and print it, as ``start`` would; never starts a session.
+    With ``--json``, stdout holds only the JSON, and a model (or config) that fails gives an
+    empty profile with ``compiled`` false and exit 0 (fail open)."""
+    from warden.agent.profile import empty_profile, format_profile, one_line
+    from warden.daemon import MAX_TASK
+
+    text, minutes = one_line(args.task), args.duration
+    if minutes is None:
+        text, minutes = split_duration(text)
+        if minutes is None:
+            print(
+                'warden: how long? Give a duration: warden profile "physics worksheet" 45m',
+                file=sys.stderr,
+            )
+            return 2
+    if not text:
+        print("warden: the task is empty: say what you're working on", file=sys.stderr)
+        return 2
+    if len(text) > MAX_TASK:
+        print(
+            f"warden: the task is too long ({len(text)} characters; at most {MAX_TASK})",
+            file=sys.stderr,
+        )
+        return 2
+    if not args.json:
+        print(format_profile(_compile_profile(load_config(args.config).llm, text, minutes)))
+        return 0
+    error: str | None = None
+    try:
+        # Whatever a backend might print goes to stderr: stdout is the JSON alone.
+        with contextlib.redirect_stdout(sys.stderr), _quiet("warden.llm"):
+            llm = load_config(args.config).llm
+
+            async def run() -> TaskProfile:
+                from warden.agent.profile import compile_profile
+                from warden.llm import make_backend
+
+                async with make_backend(llm) as backend:
+                    return await compile_profile(backend, text, minutes)
+
+            profile = asyncio.run(run())
+    except Exception as e:  # a ConfigError, an LLMError or a bug: an empty profile, all the same
+        profile = empty_profile(text, minutes)
+        error = _one_line_error(e)
+    out = {"profile": profile.model_dump(mode="json"), "compiled": error is None, "error": error}
+    print(json.dumps(out, ensure_ascii=True, indent=2))
+    return 0
+
+
+def _one_line_error(error: BaseException, limit: int = 300) -> str:
+    """Why ``error`` happened, on one line and at most ``limit`` characters."""
+    from warden.agent.profile import one_line
+
+    text = one_line(str(error)) or type(error).__name__
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _model_label(config: LLMConfig) -> str:
