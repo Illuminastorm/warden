@@ -610,3 +610,47 @@ def test_to_prompt_redacts_even_an_unredacted_table():
     )
     text = to_prompt(AppTable(ts=T0, apps=[app]))
     assert "jane@example.com" not in text
+
+
+# --- is_browser / tab_in_front ------------------------------------------------------------------
+
+
+def _app(name: str, *, focused: bool = False) -> App:
+    return App(
+        app_id=f"app-{name}.scope", name=name, pids=[1], cpu_pct=0.0, rss_mb=0.0, gpu_pct=None,
+        is_game_likely=False, game_markers=[], first_seen=0.0, focused=focused, own_scope=True,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("name", "browser"),
+    [
+        ("chromium", True),
+        ("Chromium", True),
+        ("google-chrome", True),
+        ("vivaldi-bin", True),
+        ("Microsoft Edge", True),
+        ("foot", False),
+        ("waybar", False),  # on SHELL_APPS, but no browser
+        ("Hyprland", False),
+        ("chromium-wrapper-game", False),
+    ],
+)
+def test_is_browser(name: str, browser: bool) -> None:
+    from warden.apptable import is_browser
+
+    assert is_browser(_app(name)) is browser
+
+
+def test_a_tab_is_in_front_only_while_a_browser_has_the_focus() -> None:
+    from warden.apptable import tab_in_front
+
+    def table(*apps: App) -> AppTable:
+        return AppTable(ts=0.0, apps=list(apps))
+
+    browser, terminal = _app("chromium"), _app("foot")
+    focused_browser, focused_terminal = _app("chromium", focused=True), _app("foot", focused=True)
+    assert tab_in_front(table(focused_browser, terminal), focus_known=True)
+    assert not tab_in_front(table(browser, focused_terminal), focus_known=True)
+    assert not tab_in_front(table(browser, terminal), focus_known=True)  # an empty workspace
+    assert tab_in_front(table(browser, terminal), focus_known=False)  # the extension's word

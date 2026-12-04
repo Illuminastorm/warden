@@ -89,7 +89,7 @@ from warden.agent.override import (
 )
 from warden.agent.profile import profile_from_request
 from warden.agent.tools import Scene
-from warden.apptable import build, diff, focused_app, smooth, tab_trigger
+from warden.apptable import build, diff, focused_app, smooth, tab_in_front, tab_trigger
 from warden.browser import BrowserServer, resolve_token
 from warden.config import Config
 from warden.control import ControlServer, default_socket_path
@@ -529,7 +529,8 @@ class Daemon:
         verdicts, session.pending = session.pending, []
         present = {app.app_id for app in raw.apps}
         tab = session.tab_now
-        if tab is not None and tab.focused and tab.domain:
+        in_front = tab_in_front(raw, focus_known=session.adapter is not None)
+        if tab is not None and tab.focused and tab.domain and in_front:
             present.add(tab.domain)
         games = {app.app_id for app in raw.apps if _confirmed_game(app)}
         state, actions = policy.step(

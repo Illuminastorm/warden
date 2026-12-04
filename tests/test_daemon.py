@@ -649,17 +649,30 @@ async def test_an_unsure_verdict_asks_and_the_answer_becomes_a_verdict(store, sh
     assert [a[0] for a in done(r, state.session_id)] == ["ask_user", "notify"]
 
 
+CHROMIUM_PID = 46469  # app-org.chromium.Chromium-46469.scope in the browser fixture
+FOOT_PID = 45051  # a foot terminal in the browser fixture
+
+
+async def focus_on(rig: Rig, pid: int) -> None:
+    """Move the focus adapter to ``pid``'s window; the next tick marks its app focused."""
+    rig.focus.queue.put_nowait(FocusEvent(pid=pid, title="window", ts=rig.clock.now))
+    await until(lambda: any(e.kind == "focus" and e.data["pid"] == pid for e in rig.store.events()))
+
+
 async def test_a_website_gets_redirected_on_its_open_tab(store, short_dir):
     r = Rig(store, short_dir)
+    r.sense.use("browser")
     r.daemon.config = Config(dry_run=False)
     state = await r.daemon.start_session("essay", 45)
     await r.tick()
+    await focus_on(r, CHROMIUM_PID)
     await r.daemon.on_tab(tab("youtube.com", tab_id=42, ts=r.clock.now))
     await r.daemon.add_verdict(verdict("youtube.com", ts=r.clock.now, scope="domain"))
     await run_for(r, 130)
     assert [a[0] for a in done(r, state.session_id)] == ["notify", "warn", "redirect_tab"]
     [(action, task)] = r.browser.sent
     assert (action.app_id, action.tab_id, task) == ("youtube.com", 42, "essay")
+    await r.daemon.shutdown()
 
 
 async def test_a_website_out_of_sight_is_left_alone(rig):
@@ -669,6 +682,46 @@ async def test_a_website_out_of_sight_is_left_alone(rig):
     await rig.daemon.add_verdict(verdict("youtube.com", ts=rig.clock.now, scope="domain"))
     await run_for(rig, 130)
     assert done(rig, state.session_id) == []
+
+
+async def test_a_site_counts_only_while_a_browser_is_the_focused_app(rig):
+    # Checkpoint C: the extension never reported Chromium losing focus to Steam, the game or
+    # a terminal, so its last report still said "YouTube, focused" while the user worked.
+    rig.sense.use("browser")
+    state = await rig.daemon.start_session("essay", 45)
+    await rig.tick()
+    await focus_on(rig, CHROMIUM_PID)
+    await rig.daemon.on_tab(tab("youtube.com", ts=rig.clock.now))
+    await rig.daemon.add_verdict(verdict("youtube.com", ts=rig.clock.now, scope="domain"))
+    await run_for(rig, 24)
+    assert [a[0] for a in done(rig, state.session_id)] == ["notify"]
+
+    await focus_on(rig, FOOT_PID)  # to the terminal; the extension says nothing
+    await run_for(rig, 130)
+    assert [a[0] for a in done(rig, state.session_id)] == ["notify"]  # no warn, no redirect
+    assert "youtube.com" not in rig.daemon.status()["session"]["offtask"]
+
+
+async def test_a_site_in_a_browser_behind_another_app_is_left_alone(rig):
+    rig.sense.use("browser")
+    state = await rig.daemon.start_session("essay", 45)
+    await rig.tick()
+    await focus_on(rig, FOOT_PID)
+    await rig.daemon.on_tab(tab("youtube.com", ts=rig.clock.now))  # stale "focused"
+    await rig.daemon.add_verdict(verdict("youtube.com", ts=rig.clock.now, scope="domain"))
+    await run_for(rig, 130)
+    assert done(rig, state.session_id) == []
+
+
+async def test_without_a_focus_adapter_the_extension_says_what_is_in_front(store, short_dir):
+    r = Rig(store, short_dir, focus_detect=lambda: None)
+    state = await r.daemon.start_session("essay", 45)
+    await r.tick()
+    await r.daemon.on_tab(tab("youtube.com", ts=r.clock.now))
+    await r.daemon.add_verdict(verdict("youtube.com", ts=r.clock.now, scope="domain"))
+    await run_for(r, 24)
+    assert [a[0] for a in done(r, state.session_id)] == ["notify"]
+    await r.daemon.shutdown()
 
 
 async def test_verdicts_between_sessions_are_refused(rig):
