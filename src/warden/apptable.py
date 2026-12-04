@@ -48,8 +48,10 @@ every name and title redacted, and ``<``/``>`` escaped so no string can close th
 
 import json
 import math
+import re
 from collections import defaultdict, deque
 from collections.abc import Collection, Iterable, Mapping
+from typing import Final
 
 from warden.adapters.base import FocusEvent
 from warden.config import TriggersConfig
@@ -98,6 +100,35 @@ def build(
 def focused_app(table: AppTable) -> App | None:
     """The focused app, if any."""
     return next((app for app in table.apps if app.focused), None)
+
+
+# Web browsers, by app name compared as ``agent.profile.app_key`` does (lowercase letters and
+# digits only): an app with one of these names may hold the tab the extension reports.
+BROWSERS: Final = frozenset({
+    "chromium", "chrome", "googlechrome", "googlechromestable", "firefox", "librewolf",
+    "brave", "bravebrowser", "vivaldi", "vivaldibin", "opera", "epiphany", "zen", "zenbrowser",
+    "floorp", "qutebrowser", "microsoftedge", "msedge",
+})  # fmt: skip
+_NOT_ALNUM = re.compile(r"[\W_]+")
+
+
+def is_browser(app: App) -> bool:
+    """Whether ``app`` is a web browser, by its name."""
+    return _NOT_ALNUM.sub("", app.name.lower()) in BROWSERS
+
+
+def tab_in_front(table: AppTable, *, focus_known: bool) -> bool:
+    """Whether the tab the extension last reported as focused is really in front.
+
+    Chromium doesn't always tell the extension it lost focus to another app (Checkpoint C:
+    focus went to Steam, a game and a terminal with no report), so with a focus adapter
+    (``focus_known``) the compositor decides: the tab is in front only while a browser is the
+    focused app. Without one, the extension's report is all there is.
+    """
+    if not focus_known:
+        return True
+    app = focused_app(table)
+    return app is not None and is_browser(app)
 
 
 def _focused_app_id(apps: list[App], procs: list[ProcInfo], pid: int) -> str | None:

@@ -47,9 +47,8 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from warden.agent.profile import SHELL_APPS, app_key
+from warden.apptable import is_browser
 from warden.models import App, AppTable, Trigger, Verdict
-from warden.sensors.groups import TERMINALS
 from warden.store import (
     ActionRecord,
     AdapterEvent,
@@ -69,7 +68,6 @@ ARG_CHARS: Final = 60  # one tool-call argument
 RESULT_CHARS: Final = 100  # a tool call's result
 
 _UNSAFE = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})  # control, format (bidi), surrogates, breaks
-_BROWSERS = SHELL_APPS - {app_key(name) for name in TERMINALS}
 
 type _Namer = Callable[[str | None], str | None]
 
@@ -245,10 +243,6 @@ def tab_site(tab: AdapterEvent | None) -> str | None:
         return None
     domain = tab.data.get("domain")
     return domain if isinstance(domain, str) and domain else None
-
-
-def is_browser(app: App) -> bool:
-    return app_key(app.name) in _BROWSERS
 
 
 def focus_key(app: App, tab: AdapterEvent | None) -> str:
