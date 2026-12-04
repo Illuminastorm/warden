@@ -1,0 +1,136 @@
+{
+  "status": {
+    "ok": true,
+    "value": {
+      "pid": 4242,
+      "now": 1796400000,
+      "dry_run": true,
+      "tick_s": 2,
+      "focus_adapter": "hyprland",
+      "browser": { "listening": true, "connected": 1 },
+      "model": {
+        "state": "ok",
+        "since": 1796399700,
+        "backend": "claude-code",
+        "fallback": "ollama",
+        "cause": null,
+        "reason": null,
+        "last_failure": null
+      },
+      "session": {
+        "id": "3f2a9c1e",
+        "task": "physics worksheet",
+        "minutes": 45,
+        "started_at": 1796399400,
+        "ends_at": 1796402100,
+        "remaining_s": 2100,
+        "focus_adapter": "hyprland",
+        "apps": 4,
+        "focused": { "app_id": "app-foot-1234.scope", "name": "foot", "title": "~/physics" },
+        "triggers": 5,
+        "offtask": ["app-steam-2001.scope"],
+        "frozen": [],
+        "strikes": { "app-steam-2001.scope": 1 },
+        "overrides_used": 1,
+        "overrides_max": 3,
+        "overrides_left": 2,
+        "sensed_at": 1796399999,
+        "watching_since": 1796399400,
+        "names": {
+          "app-foot-1234.scope": "foot",
+          "app-steam-2001.scope": "steam",
+          "app-chromium-46469.scope": "chromium",
+          "www.youtube.com": "www.youtube.com"
+        },
+        "blocked": [
+          { "key": "app-steam-2001.scope", "name": "steam", "status": "off-task", "strikes": 1 }
+        ],
+        "passes": [{ "key": "www.youtube.com", "name": "www.youtube.com", "until": 1796400600 }]
+      }
+    }
+  },
+  "apps": {
+    "ok": true,
+    "value": {
+      "sensed_at": 1796399999,
+      "apps": [
+        {
+          "key": "app-steam-2001.scope",
+          "kind": "app",
+          "name": "steam",
+          "focused": false,
+          "title": null,
+          "cpu_pct": 3.1,
+          "gpu_pct": 0.0,
+          "rss_mb": 412.0,
+          "is_game_likely": false,
+          "verdict": "off",
+          "source": "profile",
+          "reason": "Steam is forbidden in this task's profile",
+          "offtask_since": 1796399880,
+          "strikes": 1,
+          "rung": "notify",
+          "frozen": false,
+          "pass_until": null
+        },
+        {
+          "key": "app-foot-1234.scope",
+          "kind": "app",
+          "name": "foot",
+          "focused": true,
+          "title": "~/physics",
+          "cpu_pct": 0.4,
+          "gpu_pct": null,
+          "rss_mb": 38.0,
+          "is_game_likely": false,
+          "verdict": "on",
+          "source": "rule",
+          "reason": "a terminal",
+          "offtask_since": null,
+          "strikes": 0,
+          "rung": null,
+          "frozen": false,
+          "pass_until": null
+        },
+        {
+          "key": "app-chromium-46469.scope",
+          "kind": "app",
+          "name": "chromium",
+          "focused": false,
+          "title": null,
+          "cpu_pct": 6.2,
+          "gpu_pct": 1.5,
+          "rss_mb": 980.0,
+          "is_game_likely": false,
+          "verdict": "on",
+          "source": "rule",
+          "reason": "a browser",
+          "offtask_since": null,
+          "strikes": 0,
+          "rung": null,
+          "frozen": false,
+          "pass_until": null
+        },
+        {
+          "key": "www.youtube.com",
+          "kind": "site",
+          "name": "www.youtube.com",
+          "focused": false,
+          "title": "Lecture 4: momentum",
+          "cpu_pct": null,
+          "gpu_pct": null,
+          "rss_mb": null,
+          "is_game_likely": false,
+          "verdict": "off",
+          "source": "agent",
+          "reason": "video site, not part of the worksheet",
+          "offtask_since": 1796399700,
+          "strikes": 2,
+          "rung": "warn",
+          "frozen": false,
+          "pass_until": 1796400600
+        }
+      ]
+    }
+  }
+}

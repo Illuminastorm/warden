@@ -58,6 +58,7 @@ warden/
     agent/                  # profile.py, tools.py, loop.py, override.py
     daemon.py  cli.py  control.py  status.py  explain.py  summary.py
   extension/                # Chromium MV3 extension
+  gui/                      # the window: Electron + React + TypeScript (Chunks 19-21)
   tests/  tests/fixtures/  evals/  docs/log.md
   packaging/warden.service  # systemd user unit
 ```
@@ -284,6 +285,107 @@ Format per chunk: **Goal · Build · Interface · Done when · Depends on · Not
 ### Chunk 18 — Explain and daily summary
 - **Build:** `explain.py` (`warden explain 10:42` → trigger, tools called, verdict, action, reason), `summary.py` (time on task, top distractions, override reasons).
 - **Depends on:** 5, 13.
+
+### The window (Chunks 19–21): rules for all three
+
+The window (`gui/`, Electron + React + TypeScript) is a bare-bones proof that Warden works: every screen shows what the daemon knows or relays what the user asks. Decoration comes later, on top of the same code.
+
+- **Only a client.** It talks to the daemon's control socket and runs `warden` / `warden-eval`; it never acts on an app and never decides what the daemon decides (pass length, overrides left, "end with a reason"). Rules 1, 2, 5, 6 and 7 of §0 apply unchanged.
+- **Look: black and white.** The browser's own controls: buttons, checkboxes, radio buttons, text boxes, tables, `<details>`. `gui/src/renderer/src/style.css` is the whole stylesheet. No colour, shadows, rounded corners, icons, emoji, animation, web fonts, CSS frameworks or UI libraries. No new npm dependencies.
+- **Words: plain and short.** Reuse the CLI's wording where it has one (`warden status`, `warden override`, `warden end`). Labels name the thing ("Task", "Minutes", "End session"). Sentence case. No exclamation marks, no "Oops", "Great", "Let's", no welcome text, no talk of AI or assistants.
+- **Untrusted text is data.** App names, window titles, domains, reasons and the desk's replies are rendered as React text, never as HTML (`dangerouslySetInnerHTML` is banned).
+- **Fail open, visibly.** With the daemon down, a screen says "Warden isn't running." and recovers by itself when it's back. A failed call shows its error in one line and changes nothing.
+- **Keyboard.** Every action works with Tab and Enter; forms submit with Enter.
+- **The contract** is `gui/src/shared/api.ts` (`WardenApi`, the reply shapes), frozen for the wave like `models.py`. The orchestrator owns it and `style.css`, `App.tsx`, `nav.ts`, `api.tsx`, `hooks.ts`, `format.ts`, `test/`, the configs, `package.json` and `scripts/`: report a change you need there instead of making it.
+- **Tests** run under Vitest with no display (`npm run check` in `gui/`; `tests/test_gui_js.py` runs them inside `uv run pytest`). Screens are tested against `fakeApi()` (`gui/src/renderer/src/test/fakeApi.ts`).
+- **Seeing it.** After `npm run build`, `scripts/screenshot.sh TAB out.png` saves a picture of a tab from a hidden Xvfb display (219–239); open the picture and look at it.
+  - Chunks 20 and 21 run it with canned answers, `WARDEN_GUI_FAKE=<answers.json>` (`src/main/fake.ts`; `scripts/fake/session.json` is an example). They add their own answer files under `gui/scripts/fake/`, named for their chunk (`chunk20-*.json`, `chunk21-*.json`).
+  - Chunk 19 checks live: `scripts/test-daemon.sh DIR` runs a private daemon (replay model, dry run, its own folders), and `XDG_RUNTIME_DIR=DIR/run` points the window or a test at it.
+  - Never point the window at the user's real daemon, and stop test daemons by pid, never with `pkill -f`.
+  - The live run of all three chunks together is the orchestrator's, after the merges.
+- **Done check:** `cd gui && npm run format && npm run check`, then `uv run ruff format && uv run ruff check && uv run pytest`.
+
+### Chunk 19 — The window's bridge
+- **Goal:** `window.warden` works: every `WardenApi` method reaches the daemon or the right command, safely.
+- **Build:**
+  - `gui/src/main/daemon.ts`: the control-socket client. The socket path is the Python one (`warden.control.default_socket_path`): `$XDG_RUNTIME_DIR/warden.sock` when that is absolute, else `/run/user/<uid>/warden.sock`. One JSON line out, one line back. A 5 s timeout, except `override_say`, which waits the conversation's `say_timeout_s` (from its `override_open` reply, remembered per id) plus 5 s. No socket or a refused connection → `notRunning: true`, "Warden isn't running." An `{"ok": false, "error"}` reply → that error. A garbled reply or one over 1 MiB → an error.
+  - `gui/src/main/commands.ts`: runs commands with `execFile` (argument arrays, never a shell), a timeout and an output cap, and parses their JSON. `warden` is `$WARDEN_BIN`, else `warden` on `PATH`, else `~/.local/bin/warden`. The repo is `$WARDEN_REPO`, else the folder above `gui/`. `warden-eval` is `<repo>/.venv/bin/warden-eval`, else `uv run --project <repo> warden-eval`. A non-zero exit → an error with the last line of stderr. Commands: `warden profile TASK <N>m --json`, `warden summary --date D --json`, `warden explain D T --window <N>s --json`, `warden-eval label ID on|off|clear`, `warden-eval accept --json`. `candidates()` reads `<repo>/evals/candidates.jsonl` itself, skipping bad lines.
+  - `gui/src/main/ipc.ts`: one `ipcMain.handle` per method (replacing the stub). It answers only the app's own page, checks every argument before relaying (types; task ≤ 500 characters, minutes 1–1440, reason ≤ 500, override text ≤ 2000, ids, `YYYY-MM-DD`, `HH:MM[:SS]`, window 1–3600, label), and turns every failure into a `Result` error, never a throw.
+  - Python: `warden profile TASK DURATION --json` (cli.py) compiles a task profile and prints `CompiledProfile` JSON, nothing else on stdout. It never starts a session, and it fails open: when the model can't be asked, `compiled` is false, the lists are empty, `error` says why in one line, and the exit code is 0.
+  - Python: the daemon's `{"cmd": "apps"}` (daemon.py) → `AppsReply`. With no session: no apps. Otherwise: one row per app in the table, and one for the site in front when the browser shows one. Each row has the verdict in force (as the policy reads it), its source and reason, off-task since, strikes, the highest rung, frozen, and a pass's end. It reads only and decides nothing.
+- **Interface:** `gui/src/shared/api.ts`.
+- **Done when:**
+  - Vitest:
+    - the socket client against a fake Unix-socket server in a temp folder (a reply, an error reply, a timeout, no daemon, a garbled or oversized reply, `override_say`'s longer wait);
+    - the commands against fake `warden` / `warden-eval` scripts (the exact argument arrays, JSON parsing, a non-zero exit, a timeout, a bad candidates line);
+    - the handlers with a fake `ipcMain` (each bad argument refused, a page that isn't the app's refused).
+  - pytest:
+    - `warden profile --json` (a backend that answers, and one that fails: exit 0, `compiled` false, empty lists);
+    - `apps` (no session; a session with a focused app, an off-task app with strikes and a rung, a frozen one, a pass, a site in front).
+  - A live check (a Vitest file skipped unless `WARDEN_GUI_LIVE_RUNTIME` is set) runs `status` → `start` (no profile) → `apps` → `end` against `scripts/test-daemon.sh`.
+- **Depends on:** 6, 12, 14.
+
+### Chunk 20 — The window's session screens
+- **Goal:** start a session, watch Warden judge every app live, ask for a pass, end the session.
+- **Build:** `screens/Status.tsx`, `screens/Start.tsx`, `screens/Override.tsx`, plus any files under `gui/src/renderer/src/session/` and their tests.
+  - **Status:** polls `status` every second and `apps` every 2 s (`usePolled`).
+    - The header lines: daemon running or not (and its pid); dry run ("Dry run: nothing is acted on.") or live; the model's state and reason, as `warden status` words it; the focus adapter; whether the extension is connected.
+    - With a session: the task, time left (`countdown`), when it ends, and "N of M overrides left". The app table: name, focused, verdict, source, reason, off-task since, strikes, rung, frozen, and pass until, sorted with blocked and off-task apps first.
+    - Each blocked app has "Ask for a pass", which goes to the Override tab with its key.
+    - "End session" asks "Why are you ending early?" (optional), then calls `end(reason)`.
+    - With no session: "No session." and a button to the Start tab.
+  - **Start:**
+    - Fields: Task (required) and Minutes (default 45). "Ask the model for a task profile" is a checkbox, on by default.
+    - Before asking the model, it checks `status`: if a session is running, it says so and asks nothing, as `warden start` does.
+    - The compiled profile shows as four lists (allowed apps, allowed sites, keywords, forbidden). Each entry has a checkbox to keep it, and each list has a box to add an entry.
+    - While compiling: "Asking the model…" and the buttons disabled. When `compiled` is false: its error, then "The profile is empty: the agent will judge each app as it comes up."
+    - Start sends the kept lists, or `null` with the checkbox off. Then it goes to Status.
+  - **Override:**
+    - It lists what's blocked; the `arg` key, if any, is opened at once. Open shows "Why do you need {name}?" and "{left} of {max} overrides left".
+    - A text box and Send carry the conversation as a transcript. Send is disabled while waiting.
+    - Each outcome is handled as `warden override` handles it:
+      - a granted pass shows the `_pass_line` text;
+      - "No pass: {why}.";
+      - "Denied: {reason}" and "Nothing changed.";
+      - `end_session` calls `end(decision.reason)` and says the session ended;
+      - no decision after `max_turns` replies.
+    - When the model failed, it shows a one-line cause, and "Take a {N}-minute pass" when `fallback` > 0 (it calls `overrideFallback`).
+    - Leaving the tab or pressing "Close" calls `overrideClose` for an open conversation.
+- **Interface:** `WardenApi` (`gui/src/shared/api.ts`), `ScreenProps` (`nav.ts`).
+- **Done when:**
+  - Vitest with `fakeApi`:
+    - Status: no daemon, no session, a session with apps, blocked → Override, end with a reason;
+    - Start: a running session refuses, compile → edit → start sends the kept lists, the profile checkbox off sends `null`, a failed compile;
+    - Override: every outcome above, the fallback pass, closing on leave.
+  - Screenshots of the three tabs with canned answers (a session with blocked, off-task and frozen apps; an open conversation), looked at.
+- **Depends on:** 19 (built against its interface: the screens don't need its code to be tested).
+
+### Chunk 21 — The window's history and labels
+- **Goal:** read back what Warden did and why, and label judge cases by clicking.
+- **Build:** `screens/Summary.tsx`, `screens/Explain.tsx`, `screens/Labels.tsx`, plus any files under `gui/src/renderer/src/history/` and their tests.
+  - **Summary:**
+    - A date (default today) loads `summary(date)`.
+    - Per session: task, start–end, planned vs actual, ended early and why, time on/off/pass/unknown, top distractions, actions (with how many were dry run), overrides (asked/granted/denied, each with its reason), and model wakes (count, failed, p50). Then the day's totals.
+    - Every distraction and override has "Explain", which goes to Explain at its time.
+  - **Explain:**
+    - Date, time and window (seconds, default 60) load `explain(...)`; an `arg` ("YYYY-MM-DD HH:MM:SS") fills them and loads at once.
+    - It shows what was in front and its verdict's origin, and the entries in the window as a table: time, kind, app, and what happened.
+    - Each trigger's wake is a `<details>` with its tool calls (args, result), latency and error.
+    - Below: why each verdict (origins), the ladders (rungs, times, dry-run marks), and the entries just before and after.
+  - **Labels:**
+    - `candidates()` lists every case: the task, the app's facts (name, title, CPU, GPU, memory, how long it has run, game markers) or the site's (domain, title), the trigger, source and note.
+    - Each case has On / Off / Not labelled radio buttons, which call `label(id, …)`. Keys: `o`, `f` and `u` on the selected case, and `j`/`k` or the arrows to move. It shows "N labelled, M left".
+    - "Move labelled cases to judge.jsonl" calls `acceptLabels()` and says how many moved.
+  - Python: `warden-eval label ID on|off|clear` rewrites `candidates.jsonl` whole, as `accept` does (`candidates._write`). An unknown id → exit 1, "no candidate ID". Add `warden-eval accept --json` → `{"moved": N, "left": M}`.
+- **Interface:** `WardenApi`, `ScreenProps`.
+- **Done when:**
+  - Vitest with `fakeApi`:
+    - Summary: a day with sessions, an empty day, Explain links;
+    - Explain: arg prefill, each entry kind, a wake's details, an error;
+    - Labels: label by click and key, clear, accept, a failed call.
+  - pytest for `label` (on, off, clear, unknown id, file left whole) and `accept --json`.
+  - Screenshots of the three tabs with canned answers (built from real `warden summary --json` / `warden explain --json` output of the user's database, which `warden` reads read-only), looked at.
+- **Depends on:** 16, 18; 19's interface.
 
 ---
 
