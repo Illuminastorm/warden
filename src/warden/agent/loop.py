@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
 
-from warden.agent.profile import match_app, match_domain
+from warden.agent.profile import app_key, match_app, match_domain
 from warden.agent.tools import TOOLS, Harness, Scene, data, is_shell
 from warden.apptable import to_prompt
 from warden.config import AgentConfig
@@ -55,6 +55,7 @@ log = logging.getLogger("warden.agent")
 
 PROMPT_VERSION = "warden-v2"
 _GPU_BACKGROUND_MAX = 5.0  # a "background helper" using more GPU than this isn't one
+_WARDEN = frozenset({"warden", "wardenwindow"})  # app_key of the CLI and of its window
 _COMM_LEN = 15  # the kernel keeps this much of a process name
 _RESETTABLE = frozenset({"agent", "rule"})  # verdict sources a spike may re-judge
 
@@ -131,7 +132,8 @@ class Agent:
             if quiet and _named(app.name, self.config.background_apps):
                 return self._verdict(key, scene, "on", "a background helper", "rule")
             if is_shell(app) and not app.is_game_likely:
-                return self._verdict(key, scene, "on", "judged by what it shows", "rule")
+                why = "Warden itself" if app_key(app.name) in _WARDEN else "judged by what it shows"
+                return self._verdict(key, scene, "on", why, "rule")
             match = match_app(state.task, app.name)
             if match == "on" and _game_like(app):
                 match = None  # a name can be anything: the model judges a game
