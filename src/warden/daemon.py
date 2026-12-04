@@ -58,6 +58,8 @@ Its ``model`` says whether the model is answering (``warden.llm.health``): both 
 wrapped with ``watch()``, so every wake and override answer reports how it went, and a wake
 or override turn that runs out of time with no answer counts as a timeout. Each session
 starts ``unknown``. It only reports: a model that doesn't answer is failed open as before.
+``apps()`` (``{"cmd": "apps"}``, for the window) lists the last table sensed, and the site in
+front, with each row's verdict in force, off-task episode, freeze and pass; it only reads.
 
 Fail open: a sensing error skips the tick, a store error loses that row, a focus adapter
 or browser server that fails is logged and Warden carries on without it. None of it ever
@@ -772,6 +774,8 @@ class Daemon:
             return {"ok": True, "pid": os.getpid()}
         if cmd == "status":
             return {"ok": True, "status": self.status()}
+        if cmd == "apps":
+            return {"ok": True, **self.apps()}
         if cmd == "start":
             try:
                 await self.start_session(req.get("task"), req.get("minutes"), req.get("profile"))
@@ -846,6 +850,55 @@ class Daemon:
             ],
         }
         return out
+
+    def apps(self) -> dict[str, Any]:
+        """The app table and what Warden made of each row, as JSON (``{"cmd": "apps"}``, for
+        the window): one row per app in the last table sensed, and one for the site in front
+        when the browser shows one (as the policy counts it present). Each row carries the
+        verdict in force (the one the policy has taken in: ``SessionState.verdicts``), its
+        off-task episode (since, strikes, the highest rung sent), whether it is frozen and
+        when its pass ends. With no session, or before its first sense, there are no rows.
+        It only reads."""
+        session = self._session
+        if session is None or session.table is None:
+            return {"sensed_at": None, "apps": []}
+        state, now = session.state, self._clock()
+        passes: dict[str, float] = {}
+        for granted in state.passes:
+            if now < granted.until:
+                passes[granted.app_id] = max(granted.until, passes.get(granted.app_id, 0.0))
+
+        def row(
+            key: str, kind: str, name: str, app: App | None, title: str | None
+        ) -> dict[str, Any]:
+            held = state.verdicts.get(key)
+            return {
+                "key": key,
+                "kind": kind,
+                "name": name,
+                "focused": True if app is None else app.focused,
+                "title": title,
+                "cpu_pct": None if app is None else app.cpu_pct,
+                "gpu_pct": None if app is None else app.gpu_pct,
+                "rss_mb": None if app is None else app.rss_mb,
+                "is_game_likely": app is not None and app.is_game_likely,
+                "verdict": None if held is None else held.verdict,
+                "source": None if held is None else held.source,
+                "reason": None if held is None else held.reason,
+                "offtask_since": state.offtask_since.get(key),
+                "strikes": state.strikes.get(key, 0),
+                "rung": state.ladder.get(key),
+                "frozen": key in state.frozen,
+                "pass_until": passes.get(key),
+            }
+
+        table = session.table
+        rows = [row(app.app_id, "app", app.name, app, app.title) for app in table.apps]
+        tab = session.tab_now
+        in_front = tab_in_front(table, focus_known=session.adapter is not None)
+        if tab is not None and tab.focused and tab.domain and in_front:
+            rows.append(row(tab.domain, "site", tab.domain, None, tab.title or None))
+        return {"sensed_at": session.sensed_at, "apps": rows}
 
     # --- overrides (Chunk 14) -----------------------------------------------------------------
 
