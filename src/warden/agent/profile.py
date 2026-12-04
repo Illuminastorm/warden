@@ -263,6 +263,9 @@ def _looks_like_domain(text: str) -> bool:
 
 # Programs a model may neither allow nor forbid, by app_key: browsers (judged by their tab's
 # site), terminals (judged by the program they show), the desktop shell and Warden itself.
+# The agent's cheap path settles each one "on" without the model. The desktop's helpers (a
+# bar, its status line, a panel, a notification daemon, a compositor) are here because on X11
+# without app scopes (startx, a plain i3 login) each one is sensed as an app of its own.
 SHELL_APPS = frozenset(
     app_key(name)
     for name in (
@@ -272,6 +275,8 @@ SHELL_APPS = frozenset(
         "foot", "footclient", "kitty", "alacritty", "ghostty", "wezterm", "konsole",
         "gnome-terminal", "kgx", "xterm", "urxvt", "terminator", "tilix",
         "warden", "hyprland", "sway", "waybar", "mako", "gnome-shell", "kwin", "plasmashell",
+        "i3bar", "i3status", "polybar", "dunst", "picom", "xfce4-panel", "xfce4-notifyd",
+        "lxpanel", "tint2",
     )
 )  # fmt: skip
 

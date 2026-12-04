@@ -305,6 +305,68 @@ def test_doctor_reports_problems_without_crashing(short_dir):
     assert "model: claude-code: 'claude' not found" in text
 
 
+def a_model(state: str, **fields) -> dict:
+    """``Daemon.status()["model"]``."""
+    model = {
+        "state": state,
+        "since": T0 + 600,
+        "backend": "claude-code",
+        "fallback": "ollama",
+        "cause": "usage",
+        "reason": "Claude Code is out of usage",
+        "last_failure": {
+            "at": T0 + 900,
+            "backend": "ollama",
+            "cause": "unreachable",
+            "reason": "Ollama can't be reached",
+        },
+    }
+    return model | fields
+
+
+def test_doctor_shows_the_model_not_answering_and_its_last_failure(short_dir):
+    from warden.status import clock_text
+
+    status = a_status()
+    status["model"] = a_model("unavailable")
+    lines = doctor(short_dir, ask=lambda: status).splitlines()
+    assert (
+        f"  model now: NOT ANSWERING since {clock_text(T0 + 600)} (Claude Code is out of usage): "
+        "Warden takes no action on apps it can't judge"
+    ) in lines
+    assert f"  model last failure: {clock_text(T0 + 900)}, Ollama can't be reached" in lines
+    assert (
+        "  model: claude-code haiku (effort low) via /usr/bin/claude, on your Claude Code login (not contacted)"
+        in lines
+    )
+
+
+def test_doctor_shows_the_fallback_answering(short_dir):
+    from warden.status import clock_text
+
+    status = a_status()
+    status["model"] = a_model("fallback")
+    lines = doctor(short_dir, ask=lambda: status).splitlines()
+    assert (
+        f"  model now: the fallback (ollama) is answering since {clock_text(T0 + 600)} "
+        "(Claude Code is out of usage)"
+    ) in lines
+    assert not any("last failure" in line for line in lines)
+
+
+def test_doctor_says_nothing_more_of_a_model_that_answers(short_dir):
+    for model in (a_model("ok", reason=None), a_model("unknown", since=None), "broken", None):
+        status = a_status()
+        if model is not None:
+            status["model"] = model
+        text = doctor(short_dir, ask=lambda status=status: status)
+        assert "model now" not in text and "last failure" not in text
+    status = a_status()
+    status["model"] = a_model("unavailable", last_failure=None, since=None, reason=None)
+    lines = doctor(short_dir, ask=lambda: status).splitlines()
+    assert "  model now: NOT ANSWERING: Warden takes no action on apps it can't judge" in lines
+
+
 def test_doctor_reports_a_broken_config(short_dir, tmp_path):
     bad = tmp_path / "config.toml"
     bad.write_text("dryrun = false\n")

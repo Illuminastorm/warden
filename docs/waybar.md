@@ -13,11 +13,22 @@
 | off-task | `32 min · off-task: steam` | `offtask`, `active` | An app or site is off-task and Warden isn't holding it frozen. With several, the focused one is named, plus a count: `off-task: steam +1`. |
 | error | `Warden error` | `error` | The daemon's answer couldn't be read, perhaps because it runs older code. Restart it. |
 
-- **Extra classes:** `frozen` while Warden holds an app frozen, and `dryrun` while `dry_run = true`.
+- **Extra classes:** `frozen` while Warden holds an app frozen, and `dryrun` while `dry_run = true`. During a session, `nomodel` while the model isn't answering, and `fallback` while the fallback model answers in its place (see below).
 - **Time left** counts down in whole minutes, rounded up: `45 min` for the first minute, then `1 min` until the end. From an hour up it reads `1h30`.
-- **The tooltip** has the task, the time left, when the session ends, what's off-task and what's frozen. In a dry run nothing is really frozen, so the tooltip says "Would be frozen".
+- **The tooltip** has the task, the time left, when the session ends, what's off-task and what's frozen. In a dry run nothing is really frozen, so the tooltip says "Would be frozen". With `nomodel` or `fallback`, one more line says since when and why.
 - **`alt`** is the state (`off`, `idle`, `ontask`, `offtask` or `error`), for Waybar's `format-icons`.
 - **`percentage`** is how much of the session has gone.
+
+**When the model isn't answering:** Claude Code may be out of usage, logged out, not installed, or timing out. Warden then fails open: an app the cheap path can't settle (by rule or by the task profile) goes unjudged, so nothing is done about it. The bar's text stays as it is, and the class and the tooltip say what's going on:
+
+| Class | Tooltip line | When |
+|---|---|---|
+| `nomodel` | `Model not answering since 10:42 (Claude Code is out of usage). Warden takes no action on apps it can't judge.` | The session's last model call got no answer, from the model or its fallback. |
+| `fallback` | `The fallback model (ollama) is answering since 10:44 (Claude Code is out of usage).` | Claude Code gives no answer and the fallback (`[llm] fallback`, qwen3:8b through `ollama serve`) answers instead. |
+
+- **The reasons** are a few fixed words: "is out of usage", "is rate-limited", "is not logged in", "was not found", "couldn't be started", "timed out", "can't be reached" or "gave an error". They never quote the error, which could hold what was sent to the model.
+- **Where it comes from:** the daemon watches the calls it makes anyway (judge wakes and override answers) and never calls the model to check. Each session starts with nothing to report, and one answer from the model clears it.
+- **Not shown** between sessions, or while the bar says "Warden off". `warden status` has a `Model:` line for it, and `warden doctor` shows the last failure. `warden status --json` has the details under `model`: `state` (`unknown`, `ok`, `fallback` or `unavailable`), `since`, `backend`, `fallback`, `cause` (`usage`, `login`, `missing`, `timeout`, `unreachable` or `error`), `reason` and `last_failure`.
 
 **The heartbeat:** each poll asks the daemon, so a dead or stuck daemon shows `Warden off` by the next poll. The daemon also reports when it last sensed the desktop. A session whose tick loop is stuck, or whose sensing keeps failing, shows `Warden off` too, with `stalled`.
 
@@ -58,6 +69,14 @@ Then style it in `~/.config/waybar/style.css`:
 
 #custom-warden.stalled {
   color: #f9e2af; /* the daemon answers, but isn't watching */
+}
+
+#custom-warden.nomodel {
+  border-bottom: 2px solid #fab387; /* the model isn't answering: new apps go unjudged */
+}
+
+#custom-warden.fallback {
+  border-bottom: 2px dashed #f9e2af; /* the fallback model answers for Claude Code */
 }
 
 #custom-warden.dryrun {

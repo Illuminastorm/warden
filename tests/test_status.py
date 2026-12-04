@@ -73,6 +73,26 @@ def idle_status() -> dict:
     return status
 
 
+DOWN_SINCE = T0 + 600  # the model stopped answering 10 minutes into the session
+OUT_OF_USAGE = "Claude Code is out of usage"
+
+
+def with_model(status: dict, state: str = "unavailable", **fields) -> dict:
+    """``status`` with the daemon's ``model`` report (``Daemon.status()["model"]``)."""
+    failure = {"at": NOW - 5, "backend": "claude-code", "cause": "usage", "reason": OUT_OF_USAGE}
+    model = {
+        "state": state,
+        "since": DOWN_SINCE,
+        "backend": "claude-code",
+        "fallback": "ollama",
+        "cause": "usage",
+        "reason": OUT_OF_USAGE,
+        "last_failure": failure,
+    }
+    status["model"] = model | fields
+    return status
+
+
 # --- time left --------------------------------------------------------------------------------
 
 
@@ -270,6 +290,10 @@ def every_state() -> list[dict | None]:
         a_status(dry_run=False, offtask=[YOUTUBE]),
         stalled,
         {"session": "not a session"},
+        with_model(a_status()),
+        with_model(a_status(offtask=[STEAM]), "fallback"),
+        with_model(idle_status()),
+        with_model(a_status(), "unavailable", since="10:42", reason=None),
     ]
 
 
@@ -285,6 +309,79 @@ def test_every_state_suits_waybar_and_omarchy_shell(markup):
         assert isinstance(bar["class"], list) and bar["class"][0] == bar["alt"]
         assert ("active" in bar["class"]) == (bar["alt"] == "offtask")  # red only off-task
         assert 0 <= bar["percentage"] <= 100
+
+
+# --- is the model answering? ------------------------------------------------------------------------
+
+NO_MODEL_LINE = (
+    f"Model not answering since {clock_text(DOWN_SINCE)} ({OUT_OF_USAGE}). "
+    "Warden takes no action on apps it can't judge."
+)
+FALLBACK_LINE = (
+    f"The fallback model (ollama) is answering since {clock_text(DOWN_SINCE)} ({OUT_OF_USAGE})."
+)
+
+
+def test_the_bar_says_when_the_model_is_not_answering():
+    bar = waybar(with_model(a_status()))
+    assert bar["text"] == "32 min · physics worksheet"  # the text stays as it is
+    assert bar["alt"] == "ontask"
+    assert bar["class"] == ["ontask", "nomodel", "dryrun"]
+    tooltip = bar["tooltip"].splitlines()
+    assert NO_MODEL_LINE in tooltip
+    assert tooltip[-1] == "Dry run: Warden watches and logs, and acts on nothing."
+
+
+def test_off_task_and_no_model_at_once():
+    status = with_model(a_status(dry_run=False, offtask=[STEAM], names={STEAM: "steam"}))
+    bar = waybar(status)
+    assert bar["text"] == "32 min · off-task: steam"
+    assert bar["class"] == ["offtask", "active", "nomodel"]
+    assert bar["tooltip"].splitlines()[0] == "Off-task: steam"
+    assert bar["tooltip"].splitlines()[-1] == NO_MODEL_LINE
+
+
+def test_the_bar_says_when_the_fallback_answers():
+    bar = waybar(with_model(a_status(dry_run=False), "fallback"))
+    assert bar["text"] == "32 min · physics worksheet"
+    assert bar["class"] == ["ontask", "fallback"]
+    assert FALLBACK_LINE in bar["tooltip"].splitlines()
+
+
+@pytest.mark.parametrize("state", ["ok", "unknown"])
+def test_a_model_that_answers_adds_nothing(state):
+    plain = waybar(a_status())
+    assert waybar(with_model(a_status(), state, reason=None, cause=None)) == plain
+
+
+def test_no_model_line_outside_a_watched_session():
+    """Between sessions nothing asks the model, and a stalled Warden isn't watching at all."""
+    idle = waybar(with_model(idle_status()))
+    assert idle["class"] == ["idle", "dryrun"]
+    assert "Model" not in idle["tooltip"]
+    stalled = waybar(with_model(a_status(sensed_at=NOW - 60)))
+    assert stalled["class"] == ["off", "stalled", "dryrun"]
+    assert "Model" not in stalled["tooltip"]
+
+
+def test_a_model_report_the_bar_cannot_read_is_left_out():
+    for model in ("broken", ["unavailable"], {"state": 3}, {"state": "unavailable", "since": []}):
+        status = a_status()
+        status["model"] = model
+        bar = waybar(status)
+        assert bar["alt"] == "ontask" and bar["text"] == "32 min · physics worksheet"
+    bar = waybar(with_model(a_status(), since=None, reason=None))
+    assert "nomodel" in bar["class"]
+    assert "Model not answering. Warden takes no action on apps it can't judge." in bar["tooltip"]
+
+
+def test_the_model_line_is_escaped_and_one_line():
+    status = with_model(a_status(), reason="<b>odd</b>\nreason & more", fallback="q<w>")
+    marked = waybar(status)
+    assert "(&lt;b&gt;odd&lt;/b&gt; reason &amp; more)" in marked["tooltip"]
+    assert len(marked["tooltip"].splitlines()) == 3  # task, model, dry run
+    fallback = waybar(with_model(a_status(), "fallback", fallback="q<w>"), markup=False)
+    assert "The fallback model (q<w>) is answering" in fallback["tooltip"]
 
 
 # --- warden status as text --------------------------------------------------------------------------
@@ -328,6 +425,28 @@ def test_format_status_says_when_warden_has_stopped_sensing():
     text = format_status(a_status(sensed_at=NOW - 40))
     assert "  not watching: nothing sensed for 40 s (see `journalctl --user -u warden`)" in text
     assert "not watching" not in format_status(a_status())
+
+
+def test_format_status_says_when_the_model_is_not_answering():
+    since = clock_text(DOWN_SINCE)
+    text = format_status(with_model(a_status()))
+    assert (
+        f"Model: not answering since {since} ({OUT_OF_USAGE}). "
+        "Warden takes no action on apps it can't judge."
+    ) in text.splitlines()
+    text = format_status(with_model(a_status(), "fallback"))
+    assert (
+        f"Model: the fallback (ollama) is answering since {since} ({OUT_OF_USAGE})."
+        in text.splitlines()
+    )
+    idle = format_status(with_model(idle_status()))  # as the last session left it
+    assert f"Model: not answering since {since}" in idle
+
+
+@pytest.mark.parametrize("state", ["ok", "unknown"])
+def test_format_status_leaves_out_a_model_that_answers(state):
+    assert "Model" not in format_status(with_model(a_status(), state, reason=None))
+    assert "Model" not in format_status(a_status())  # a daemon that doesn't say
 
 
 # --- asking the daemon ------------------------------------------------------------------------------
