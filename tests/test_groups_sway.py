@@ -8,10 +8,11 @@ tty login). The parts of a stock Arch config Sway didn't start there (swaybg isn
 no swayidle) are drawn the same way.
 
 - **Plain login** (a tty, greetd, ly...): Sway and everything it starts sit in the login
-  session's `session-N.scope`, so `group` falls back to the process tree. Sway, Xwayland
-  and the helpers that are part of the desktop (bar, wallpaper, swaynag, idle daemon, lock
-  screen) must never be apps or actionable: freezing or closing swaylock would lock the user
-  out of their own session.
+  session's `session-N.scope`, so `group` splits that scope by process tree, beside any app
+  scopes (Chromium's; more in `test_groups_sessions.py`). Sway, Xwayland and the helpers
+  that are part of the desktop (bar, wallpaper, swaynag, idle daemon, lock screen) must
+  never be apps or actionable: freezing or closing swaylock would lock the user out of
+  their own session.
 - **uwsm**: Sway runs as `wayland-wm@sway.desktop.service` in `session.slice`, with its
   helpers; apps started with `uwsm app --` get app scopes of their own. A plain `exec foot`
   from the Sway config lands in the compositor's own unit, where Warden doesn't look at all.
@@ -189,21 +190,22 @@ def test_under_uwsm_the_compositor_unit_and_session_are_protected(pid):
     assert is_protected(procs[pid], uid=1000, self_pids=set())
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="groups falls back to the session scope only when no app scope exists at all; "
-    "one self-scoped app (Chromium/Electron, Flatpak, systemd-run) hides every other app on "
-    "a plain Sway (or i3/startx) login. Reported in docs/portability.md, not fixed here.",
-)
 def test_a_plain_login_with_one_self_scoped_app_still_sees_the_others():
+    """Chromium moving itself into a scope of its own used to hide every app in the session
+    scope (a strict xfail until the session scope was grouped beside the app scopes)."""
     chromium = f"{MANAGER}/app.slice/app-org.chromium.Chromium-1330.scope"
     procs = [
         *plain_sway_login(),
         proc(1330, 1250, "chromium", chromium, "chromium"),  # moved itself into a scope
         proc(1331, 1330, "chromium", SESSION, "chromium", "--type=zygote"),
     ]
-    names = {app.name for app in group(procs)}
-    assert {"chromium", "mpv", "zathura"} <= names
+    apps = group(procs)
+    assert sorted(app.name for app in apps) == [
+        "chromium", "firefox", "foot", "mpv", "xterm", "zathura",
+    ]  # fmt: skip
+    chromium_app = _app_of(apps, 1330)
+    assert (chromium_app.pids, chromium_app.own_scope) == ([1330, 1331], False)
+    assert not {pid for app in apps for pid in app.pids} & (set(DESKTOP) | STATUS_LINE)
 
 
 def test_a_terminal_opened_by_a_helper_goes_with_the_helper():

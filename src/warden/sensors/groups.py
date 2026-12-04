@@ -2,15 +2,24 @@
 
 ``group(procs)`` is pure: it reads nothing but the ``ProcInfo`` it is given.
 
-**Which processes count.** Only those in a systemd scope under the user's ``app.slice``
+**Which processes count.** Those in a systemd scope under the user's ``app.slice``
 (``/user.slice/user-<uid>.slice/user@<uid>.service/app.slice/…/<name>.scope``), which is
 where GNOME, KDE and uwsm (Omarchy) start apps. User services (``*.service``), the
 session, background and init units, other users and ``system.slice`` are left out, and so
-is the compositor, which runs as a service. On a desktop that starts no app scopes at all
-(``startx`` from a tty, or a plain Sway login), the login session's scope is grouped by
-process tree instead, leaving out the session plumbing (X server, window manager,
-compositor, login shell) and the desktop's own helpers (Sway's bar, wallpaper, swaynag,
-idle daemon and lock screen) with everything they run.
+is the compositor, which runs as a service there.
+
+On a plain login (Sway, i3 or ``startx`` from a tty, without uwsm) the compositor or window
+manager and all it starts sit in the login session's scope (``session-N.scope``), while
+Chromium, Electron and Flatpak apps, and anything run with ``systemd-run --user --scope``,
+sit in scopes of their own. So a login session's scope that runs a desktop (a compositor or
+window manager in ``DESKTOPS``) is grouped too, beside the app scopes, split by process
+tree. Left out of it: the session plumbing (X server, window manager, compositor, login
+shell), whatever the desktop runs under (``dbus-run-session sway``), and the desktop's own
+helpers (Sway's bar, wallpaper, swaynag, idle daemon and lock screen) with everything they
+run. A session scope with no desktop in it is never grouped: an ssh login, a tty with only
+a shell, or uwsm's leftovers (the login shell, uwsm and its ``systemctl --wait``), since
+uwsm runs the compositor as a service. An X server alone doesn't make a session count,
+because Warden must be able to name the window manager it keeps out.
 
 **How they are grouped.** The primary key is the scope: one scope, one app, with the
 scope's unit name as ``app_id``. Three corrections follow, each seen on a real machine:
@@ -82,19 +91,25 @@ SHELLS = frozenset({
     "tcsh", "xonsh", "yash", "zsh",
 })  # fmt: skip
 MULTIPLEXERS = frozenset({"abduco", "dtach", "screen", "SCREEN", "tmux", "tmux: server", "zellij"})
-# What starts a graphical session from a tty: never an app, in the legacy fallback only.
-SESSION_PLUMBING = frozenset({
-    "X", "Xorg", "Xorg.bin", "Xwayland", "agetty", "awesome", "bspwm", "cage", "dbus-daemon",
-    "dbus-launch", "dwm", "fluxbox", "gdm", "gnome-session", "gnome-session-binary",
-    "gnome-shell", "herbstluftwm", "Hyprland", "i3", "icewm", "kwin_wayland", "kwin_x11",
-    "labwc", "lightdm", "login", "mutter", "niri", "openbox", "qtile", "river", "sddm",
-    "sddm-helper", "start-hyprland", "startplasma-wayland", "startplasma-x11", "startx",
-    "sway", "systemd", "uwsm", "wayfire", "weston", "xfwm4", "xinit", "xmonad",
+# The desktop itself: a compositor or window manager. A login session's scope that runs one
+# is grouped beside the app scopes. An X server alone doesn't count: Warden groups a
+# session only when it can name the desktop it must keep out.
+DESKTOPS = frozenset({
+    "awesome", "bspwm", "cage", "dwm", "fluxbox", "gnome-shell", "herbstluftwm", "Hyprland",
+    "i3", "icewm", "kwin_wayland", "kwin_x11", "labwc", "mutter", "niri", "openbox", "qtile",
+    "river", "sway", "wayfire", "weston", "xfwm4", "xmonad",
+})  # fmt: skip
+# What starts or runs a graphical session: never an app in a login session's scope.
+SESSION_PLUMBING = DESKTOPS | frozenset({
+    "X", "Xorg", "Xorg.bin", "Xwayland", "agetty", "dbus-daemon", "dbus-launch", "gdm",
+    "gnome-session", "gnome-session-binary", "lightdm", "login", "sddm", "sddm-helper",
+    "start-hyprland", "startplasma-wayland", "startplasma-x11", "startx", "systemd", "uwsm",
+    "xinit",
     "compton", "picom", "xcompmgr",  # X11 compositors run beside the window manager
 })  # fmt: skip
 # Parts of the desktop that the compositor, or its config, starts in a login session: a bar,
 # a wallpaper, a dialog, an idle daemon, a lock screen (acting on that would lock the user out).
-# In the legacy fallback they, and all they run (a bar's status line), are never apps.
+# In a login session's scope they, and all they run (a bar's status line), are never apps.
 SESSION_HELPERS = frozenset({"swaybar", "swaybg", "swayidle", "swaylock", "swaynag"})
 # Launchers a name looks through when they start exactly one program.
 _WRAPPERS = SHELLS | {"env", "gtk-launch", "nohup", "setsid", "systemd-run", "uwsm", "uwsm-app"}
@@ -115,33 +130,40 @@ class _Group:
 def group(procs: Iterable[ProcInfo]) -> list[App]:
     """The apps among ``procs``, sorted by ``app_id``. See the module docstring."""
     by_pid = {proc.pid: proc for proc in procs}
-    home = _home_units(by_pid)
+    home, sessions = _home_units(by_pid)
     if not home:
         return []
-    unit_of = _follow_moved_parents(by_pid, home)
-    legacy = not any(APP_SCOPE.fullmatch(by_pid[pid].cgroup or "") for pid in home)
+    unit_of = _follow_moved_parents(by_pid, home, sessions)
     members: dict[_Unit, set[int]] = defaultdict(set)
     for pid, unit in unit_of.items():
         members[unit].add(pid)
-    groups = [g for unit, pids in members.items() for g in _split(unit, pids, by_pid, legacy)]
+    groups = [
+        g for unit, pids in members.items() for g in _split(unit, pids, by_pid, unit in sessions)
+    ]
     scope_size = Counter(home.values())
-    apps = [_to_app(g, by_pid, home, scope_size, legacy) for g in groups]
+    apps = [_to_app(g, by_pid, home, scope_size, sessions) for g in groups]
     return sorted(apps, key=lambda app: app.app_id)
 
 
-def _home_units(by_pid: dict[int, ProcInfo]) -> dict[int, _Unit]:
-    """Each candidate process's own scope: an app scope, or (only on a desktop that starts
-    no app scopes) its login session's scope."""
-    apps: dict[int, _Unit] = {}
-    sessions: dict[int, _Unit] = {}
+def _home_units(by_pid: dict[int, ProcInfo]) -> tuple[dict[int, _Unit], frozenset[_Unit]]:
+    """Each candidate process's own scope, and which of those are login sessions. App scopes
+    are keyed by their unit name, and a login session's scope, counted only when it runs a
+    desktop (``DESKTOPS``), by its whole path."""
+    home: dict[int, _Unit] = {}
+    sessions: dict[_Unit, list[int]] = defaultdict(list)
     for pid, proc in by_pid.items():
         if proc.cgroup is None:
             continue
-        for pattern, found in ((APP_SCOPE, apps), (SESSION_SCOPE, sessions)):
-            match = pattern.fullmatch(proc.cgroup)
-            if match and int(match["uid"]) == proc.uid:
-                found[pid] = match["leaf"]
-    return apps or sessions
+        if (match := APP_SCOPE.fullmatch(proc.cgroup)) and int(match["uid"]) == proc.uid:
+            home[pid] = match["leaf"]
+        elif (match := SESSION_SCOPE.fullmatch(proc.cgroup)) and int(match["uid"]) == proc.uid:
+            sessions[proc.cgroup].append(pid)
+    desktops = frozenset(
+        unit for unit, pids in sessions.items() if any(by_pid[p].name in DESKTOPS for p in pids)
+    )
+    for unit in desktops:
+        home.update(dict.fromkeys(sessions[unit], unit))
+    return home, desktops
 
 
 def _named_for(unit: _Unit, pid: int) -> bool:
@@ -149,11 +171,16 @@ def _named_for(unit: _Unit, pid: int) -> bool:
     return unit.endswith(f"-{pid}.scope")
 
 
-def _follow_moved_parents(by_pid: dict[int, ProcInfo], home: dict[int, _Unit]) -> dict[int, _Unit]:
+def _follow_moved_parents(
+    by_pid: dict[int, ProcInfo], home: dict[int, _Unit], sessions: frozenset[_Unit]
+) -> dict[int, _Unit]:
     """The unit each process is grouped in: its own, unless it was left behind by a parent
     that moved to a scope of its own (correction 1 in the module docstring)."""
     unit_of: dict[int, _Unit] = {}
     followed: dict[_Unit, dict[str, _Unit]] = defaultdict(dict)  # left unit → exe dir → unit
+
+    def named_for(unit: _Unit, pid: int) -> bool:  # session-7.scope isn't pid 7's
+        return unit not in sessions and _named_for(unit, pid)
 
     def resolve(pid: int) -> _Unit:
         if pid in unit_of:
@@ -164,7 +191,7 @@ def _follow_moved_parents(by_pid: dict[int, ProcInfo], home: dict[int, _Unit]) -
         if parent in home and parent != pid:
             if home[parent] == home[pid]:
                 unit_of[pid] = resolve(parent)
-            elif _named_for(home[parent], parent) and not _named_for(home[pid], pid):
+            elif named_for(home[parent], parent) and not named_for(home[pid], pid):
                 unit_of[pid] = resolve(parent)
                 if (folder := _program_dir(proc)) is not None:
                     followed[home[pid]][folder] = unit_of[pid]
@@ -211,11 +238,24 @@ def _is_terminal(proc: ProcInfo) -> bool:
     return proc.name in TERMINALS
 
 
-def _is_host(proc: ProcInfo, legacy: bool) -> bool:
+def _is_host(proc: ProcInfo, session: bool) -> bool:
     """A process that hosts programs rather than being one: terminal, shell, multiplexer,
     and in a login session's scope, what starts the session and the desktop's helpers."""
     host = proc.name in TERMINALS or proc.name in SHELLS or proc.name in MULTIPLEXERS
-    return host or (legacy and (proc.name in SESSION_PLUMBING or proc.name in SESSION_HELPERS))
+    return host or (session and (proc.name in SESSION_PLUMBING or proc.name in SESSION_HELPERS))
+
+
+def _desktop_ancestors(pids: set[int], by_pid: dict[int, ProcInfo]) -> set[int]:
+    """The processes a login session's desktop runs under, whatever their names
+    (``dbus-run-session sway``): part of the session, never an app holding the desktop."""
+    above: set[int] = set()
+    for pid in pids:
+        if by_pid[pid].name in DESKTOPS:
+            parent = by_pid[pid].ppid
+            while parent in pids and parent not in above:
+                above.add(parent)
+                parent = by_pid[parent].ppid
+    return above
 
 
 def _is_interactive_shell(proc: ProcInfo) -> bool:
@@ -223,8 +263,9 @@ def _is_interactive_shell(proc: ProcInfo) -> bool:
     return proc.name in SHELLS and all(arg.startswith("-") for arg in proc.cmdline[1:])
 
 
-def _split(unit: _Unit, pids: set[int], by_pid: dict[int, ProcInfo], legacy: bool) -> list[_Group]:
-    """The apps in one unit: the whole unit, or split by process tree (correction 2)."""
+def _split(unit: _Unit, pids: set[int], by_pid: dict[int, ProcInfo], session: bool) -> list[_Group]:
+    """The apps in one unit: the whole unit, or split by process tree (correction 2). A login
+    session's scope is always split, and what runs the desktop is left out of it."""
     children: dict[int, list[int]] = defaultdict(list)
     roots = []
     for pid in sorted(pids):
@@ -235,7 +276,7 @@ def _split(unit: _Unit, pids: set[int], by_pid: dict[int, ProcInfo], legacy: boo
             roots.append(pid)
     primary = min(roots or sorted(pids), key=lambda pid: (by_pid[pid].started_at, pid))
     split = (
-        legacy
+        session
         or any(_is_terminal(by_pid[pid]) for pid in pids)
         or _is_interactive_shell(by_pid[primary])
     )
@@ -244,12 +285,16 @@ def _split(unit: _Unit, pids: set[int], by_pid: dict[int, ProcInfo], legacy: boo
 
     owner: dict[int, int] = {}  # pid → the top process of its app
     host_only: set[int] = set()  # tops of a terminal's (or shell's) own group
+    above_desktop = _desktop_ancestors(pids, by_pid) if session else set()
+
+    def is_host(pid: int) -> bool:
+        return pid in above_desktop or _is_host(by_pid[pid], session)
 
     def walk(pid: int, top_host: int | None, terminal: int | None, app: int | None) -> None:
         proc = by_pid[pid]
-        if app is None and legacy and proc.name in SESSION_HELPERS:
+        if app is None and session and proc.name in SESSION_HELPERS:
             return  # part of the desktop: it and its whole subtree are left out
-        if app is None and not _is_host(proc, legacy):
+        if app is None and not is_host(pid):
             app = pid
         if app is not None:
             owner[pid] = app
@@ -268,21 +313,16 @@ def _split(unit: _Unit, pids: set[int], by_pid: dict[int, ProcInfo], legacy: boo
     # A terminal running one program directly (`foot -e btop`) is that program's window.
     for pid in sorted(pids):
         kids = children[pid]
-        if (
-            pid in owner
-            and _is_terminal(by_pid[pid])
-            and len(kids) == 1
-            and not _is_host(by_pid[kids[0]], legacy)
-        ):
+        if pid in owner and _is_terminal(by_pid[pid]) and len(kids) == 1 and not is_host(kids[0]):
             owner[pid] = kids[0]
     tops: dict[int, set[int]] = defaultdict(set)
     for pid, top in owner.items():
         tops[top].add(pid)
     groups = []
     for top, members in tops.items():
-        if legacy and top in host_only and not any(_is_terminal(by_pid[p]) for p in members):
+        if session and top in host_only and not any(_is_terminal(by_pid[p]) for p in members):
             continue  # the login shell, X server or window manager
-        keeps = not legacy and primary in members
+        keeps = not session and primary in members
         groups.append(_Group(unit, top, frozenset(members), keeps_unit_id=keeps))
     return groups
 
@@ -292,14 +332,14 @@ def _to_app(
     by_pid: dict[int, ProcInfo],
     home: dict[int, _Unit],
     scope_size: Counter[_Unit],
-    legacy: bool,
+    sessions: frozenset[_Unit],
 ) -> App:
     members = [by_pid[pid] for pid in sorted(g.pids)]
     root = by_pid[g.root]
     app_id = g.unit if g.keeps_unit_id else f"pid-{root.pid}"
     scopes = {home[pid] for pid in g.pids}
-    own_scope = not legacy and len(scopes) == 1 and scope_size[g.unit] == len(g.pids)
-    own_scope = own_scope and scopes == {g.unit}
+    own_scope = g.unit not in sessions and scopes == {g.unit}
+    own_scope = own_scope and scope_size[g.unit] == len(g.pids)
     gpu = [proc.gpu_pct for proc in members if proc.gpu_pct is not None]
     app = App(
         app_id=app_id,
