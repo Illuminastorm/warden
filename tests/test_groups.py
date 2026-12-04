@@ -328,6 +328,22 @@ def test_legacy_session_without_app_scopes_falls_back_to_the_process_tree():
     assert not any(app.own_scope for app in apps)
 
 
+def test_legacy_x11_session_compositor_is_session_plumbing():
+    # startx with openbox and picom started from ~/.xinitrc: on X11 the compositor is its
+    # own process, and like the X server and window manager it is no app.
+    cg = f"{USER}/session-3.scope"
+    procs = [
+        proc(100, 1, "xinit", cg),
+        proc(101, 100, "Xorg", cg),
+        proc(102, 100, "sh", cg, cmdline=["sh", "/home/u/.xinitrc"]),
+        proc(103, 102, "picom", cg),
+        proc(104, 102, "openbox", cg),
+        proc(105, 104, "xterm", cg),
+        proc(106, 105, "bash", cg, cmdline=["bash"]),
+    ]
+    assert [app.name for app in group(procs)] == ["xterm"]
+
+
 def test_session_scope_is_ignored_when_the_desktop_uses_app_scopes():
     procs = [
         proc(80, 1, "sh", f"{USER}/session-1.scope", cmdline=["sh", "x.sh"]),

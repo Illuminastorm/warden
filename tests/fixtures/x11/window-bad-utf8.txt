@@ -1,0 +1,4 @@
+_NET_WM_PID(CARDINAL) = 11293
+_NET_WM_NAME(UTF8_STRING) = <Invalid UTF-8 string: Forbidden value> "bad \377\376 utf8 \303"
+WM_NAME(STRING) = "Delta"
+WM_CLIENT_MACHINE(STRING) = "host"

@@ -8,7 +8,7 @@ where GNOME, KDE and uwsm (Omarchy) start apps. User services (``*.service``), t
 session, background and init units, other users and ``system.slice`` are left out, and so
 is the compositor, which runs as a service. On a desktop that starts no app scopes at all
 (``startx`` from a tty), the login session's scope is grouped by process tree instead,
-leaving out the session plumbing (X server, window manager, login shell).
+leaving out the session plumbing (X server, window manager, compositor, login shell).
 
 **How they are grouped.** The primary key is the scope: one scope, one app, with the
 scope's unit name as ``app_id``. Three corrections follow, each seen on a real machine:
@@ -88,6 +88,7 @@ SESSION_PLUMBING = frozenset({
     "labwc", "lightdm", "login", "mutter", "niri", "openbox", "qtile", "river", "sddm",
     "sddm-helper", "start-hyprland", "startplasma-wayland", "startplasma-x11", "startx",
     "sway", "systemd", "uwsm", "wayfire", "weston", "xfwm4", "xinit", "xmonad",
+    "compton", "picom", "xcompmgr",  # X11 compositors run beside the window manager
 })  # fmt: skip
 # Launchers a name looks through when they start exactly one program.
 _WRAPPERS = SHELLS | {"env", "gtk-launch", "nohup", "setsid", "systemd-run", "uwsm", "uwsm-app"}

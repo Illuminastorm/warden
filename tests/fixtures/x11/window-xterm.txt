@@ -1,0 +1,4 @@
+_NET_WM_PID(CARDINAL) = 11293
+_NET_WM_NAME:  not found.
+WM_NAME(STRING) = "Delta"
+WM_CLIENT_MACHINE(STRING) = "host"

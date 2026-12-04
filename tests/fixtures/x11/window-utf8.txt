@@ -1,0 +1,4 @@
+_NET_WM_PID(CARDINAL) = 11293
+_NET_WM_NAME(UTF8_STRING) = "Caf\303\251 \342\200\224 \"quoted\" back\\slash\nnew line\ttab \033[31mred \342\227\221"
+WM_NAME(STRING) = "Delta"
+WM_CLIENT_MACHINE(STRING) = "host"
