@@ -1126,3 +1126,230 @@ async def test_one_backend_once_and_a_failing_release_doesnt_stop_shutdown(store
     await r.daemon.shutdown()
     assert shared.released == 1
     assert r.daemon.status()["session"] is None
+
+
+# --- is the model answering? (status, the bar and doctor read it) ------------------------------
+
+USAGE = "claude-code: Claude AI usage limit reached|1796212200"
+
+
+class FakeClaude(ScriptedBackend):
+    name = "claude-code"
+
+
+class FakeQwen(ScriptedBackend):
+    name = "ollama"
+
+
+async def test_the_status_reports_the_model_and_keeps_every_old_key(rig):
+    status = rig.daemon.status()
+    assert {"pid", "now", "dry_run", "tick_s", "focus_adapter", "browser", "session"} < set(status)
+    assert status["model"] == {
+        "state": "unknown",
+        "since": None,
+        "backend": None,
+        "fallback": None,
+        "cause": None,
+        "reason": None,
+        "last_failure": None,
+    }
+    await rig.daemon.start_session("physics worksheet", 45)
+    await rig.tick()
+    assert rig.daemon.status()["model"]["state"] == "unknown"  # no model: nothing asked
+
+
+async def test_a_model_out_of_usage_shows_and_nothing_else_changes(store, short_dir):
+    from warden.llm import LLMError
+    from warden.status import waybar
+
+    r = Rig(store, short_dir, llm=FakeClaude([LLMError(USAGE)] * 10))
+    try:
+        state = await r.daemon.start_session("physics worksheet", 45)
+        r.sense.use("game")
+        await r.tick()
+        await r.daemon.drain()
+        model = r.daemon.status()["model"]
+        assert (model["state"], model["since"]) == ("unavailable", T0 + 2)
+        assert (model["cause"], model["reason"]) == ("usage", "Claude Code is out of usage")
+        assert (model["backend"], model["fallback"]) == ("claude-code", None)
+        await run_for(r, 130)
+        assert r.store.actions(state.session_id) == []  # failed open, as before
+        [trace] = r.store.traces(state.session_id)
+        assert trace.error is not None and "usage limit" in trace.error  # the journal's detail
+        bar = waybar(r.daemon.status())
+        assert bar["alt"] == "ontask" and "nomodel" in bar["class"]
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_the_fallback_answering_shows(store, short_dir):
+    from warden.llm import FallbackBackend, LLMError
+    from warden.status import format_status, waybar
+
+    llm = FallbackBackend(FakeClaude([LLMError(USAGE)] * 10), FakeQwen([_turn()] * 10))
+    r = Rig(store, short_dir, llm=llm)
+    try:
+        await r.daemon.start_session("physics worksheet", 45)
+        await r.tick()  # session_start: Claude Code can't, qwen answers
+        await r.daemon.drain()
+        model = r.daemon.status()["model"]
+        assert (model["state"], model["backend"], model["fallback"]) == (
+            "fallback",
+            "claude-code",
+            "ollama",
+        )
+        assert model["reason"] == "Claude Code is out of usage"
+        bar = waybar(r.daemon.status())
+        assert "fallback" in bar["class"] and "nomodel" not in bar["class"]
+        assert "Model: the fallback (ollama) is answering" in format_status(r.daemon.status())
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_a_wake_that_runs_out_of_time_with_no_answer_is_a_timeout(store, short_dir):
+    from warden.config import AgentConfig
+    from warden.llm import BaseBackend
+
+    class Hung(BaseBackend):
+        name = "claude-code"
+        model = "haiku"
+
+        async def _send(self, request, timeout):
+            await asyncio.Event().wait()  # never answers
+            raise AssertionError
+
+    r = Rig(store, short_dir, llm=Hung(judge_timeout_s=60))
+    r.daemon.config = Config(agent=AgentConfig(wake_timeout_s=0.1))
+    try:
+        state = await r.daemon.start_session("physics worksheet", 45)
+        await r.tick()
+        await r.daemon.drain()
+        model = r.daemon.status()["model"]
+        assert (model["state"], model["cause"]) == ("unavailable", "timeout")
+        assert model["reason"] == "Claude Code timed out"
+        [trace] = r.store.traces(state.session_id)
+        assert trace.error == "no verdict within 0.1 s"
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_a_wake_that_ran_out_of_time_mid_answer_is_no_outage(store, short_dir):
+    """The model was calling tools, just slowly: that is answering."""
+    from warden.config import AgentConfig
+    from warden.llm import BaseBackend
+
+    class Slow(BaseBackend):
+        name = "claude-code"
+        model = "haiku"
+
+        def __init__(self) -> None:
+            super().__init__(judge_timeout_s=60)
+            self.turns = 0
+
+        async def _send(self, request, timeout):
+            self.turns += 1
+            if self.turns > 1:
+                await asyncio.Event().wait()
+            return _turn(("list_apps", {}))
+
+    r = Rig(store, short_dir, llm=Slow())
+    r.daemon.config = Config(agent=AgentConfig(wake_timeout_s=0.2))
+    try:
+        await r.daemon.start_session("physics worksheet", 45)
+        await r.tick()
+        await r.daemon.drain()
+        assert r.daemon.status()["model"]["state"] == "ok"
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_an_unreachable_override_desk_shows_too(store, short_dir):
+    from warden.llm import LLMUnavailable
+
+    r = Rig(store, short_dir, llm=Desk([LLMUnavailable("desk: down"), LLMUnavailable("down")]))
+    try:
+        await offtask_steam(r)
+        assert r.daemon.status()["model"]["state"] == "ok"  # the judge answered "Done."
+        opened = r.daemon.open_override(STEAM)
+        reply = await r.daemon.override_say(opened["id"], "I need the level editor")
+        assert reply["unreachable"] and reply["fallback"] == 5  # unchanged
+        model = r.daemon.status()["model"]
+        assert (model["state"], model["cause"]) == ("unavailable", "unreachable")
+        assert model["reason"] == "desk can't be reached"
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_an_override_turn_past_its_deadline_is_a_timeout(store, short_dir):
+    gate = asyncio.Event()  # never set: the desk model never answers
+    r = Rig(store, short_dir, llm=Desk([gate]))
+    try:
+        await offtask_steam(r)
+        r.daemon.say_timeout_s = lambda: 0.1  # type: ignore[method-assign]
+        opened = r.daemon.open_override(STEAM)
+        reply = await r.daemon.override_say(opened["id"], "let me play")
+        assert reply["unreachable"] and reply["failed"] == "the model took too long"
+        model = r.daemon.status()["model"]
+        assert (model["state"], model["reason"]) == ("unavailable", "desk timed out")
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_a_new_session_starts_unknown_and_keeps_the_last_failure(store, short_dir):
+    from warden.llm import LLMError
+
+    r = Rig(store, short_dir, llm=FakeClaude([LLMError(USAGE)] * 10))
+    try:
+        await r.daemon.start_session("physics worksheet", 45)
+        await r.tick()
+        await r.daemon.drain()
+        assert r.daemon.status()["model"]["state"] == "unavailable"
+        await r.daemon.end_session("done")
+        assert r.daemon.status()["model"]["state"] == "unavailable"  # as the session left it
+        await r.daemon.start_session("thesis", 30)
+        model = r.daemon.status()["model"]
+        assert (model["state"], model["since"]) == ("unknown", None)
+        assert model["last_failure"]["reason"] == "Claude Code is out of usage"
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_ending_a_session_mid_call_is_no_outage(store, short_dir):
+    """Ending a session stops the model's work (release()), and the call in flight fails:
+    that failure is Warden's doing, not the model's."""
+    from warden.agent.override import PROMPT_VERSION
+    from warden.llm import BaseBackend, LLMError
+
+    class Stoppable(BaseBackend):
+        name = "claude-code"
+        model = "haiku"
+
+        def __init__(self) -> None:
+            super().__init__(retry_delay_s=0.0)
+            self.stopped = asyncio.Event()
+            self.asked = 0
+
+        async def _send(self, request, timeout):
+            if request.prompt_version != PROMPT_VERSION:
+                return _turn()  # the judge: no verdicts
+            self.asked += 1
+            await self.stopped.wait()
+            raise LLMError("claude-code: stopped by Warden (the session ended or Warden stopped)")
+
+        async def release(self) -> None:
+            self.stopped.set()
+
+    llm = Stoppable()
+    r = Rig(store, short_dir, llm=llm)
+    try:
+        await offtask_steam(r)
+        assert r.daemon.status()["model"]["state"] == "ok"
+        opened = r.daemon.open_override(STEAM)
+        talking = asyncio.create_task(r.daemon.override_say(opened["id"], "let me play"))
+        await until(lambda: llm.asked)
+        await r.daemon.handle({"cmd": "end", "reason": "done for today"})
+        with pytest.raises(SessionError, match="session ended"):
+            await talking
+        assert r.daemon.status()["model"]["state"] == "ok"
+    finally:
+        await r.daemon.shutdown()

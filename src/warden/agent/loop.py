@@ -72,6 +72,7 @@ class Wake:
     verdicts: list[Verdict] = field(default_factory=list)  # for the ladder
     messages: dict[str, str] = field(default_factory=dict)  # key -> nudge wording
     trace: Trace | None = None  # set when the model was woken
+    timed_out: bool = False  # the wake's deadline (``wake_timeout_s``) passed
 
 
 class Agent:
@@ -179,7 +180,7 @@ class Agent:
         if self.llm is None:
             self.unsure.update(judge)
             return wake
-        harness, trace = await self._wake(trigger, scene, judge)
+        harness, trace, wake.timed_out = await self._wake(trigger, scene, judge)
         wake.trace = trace
         if trace.error is not None:
             self.unsure.update(judge)  # fail open: nothing from this wake is used
@@ -214,12 +215,13 @@ class Agent:
 
     async def _wake(
         self, trigger: Trigger, scene: Scene, judge: list[str]
-    ) -> tuple[Harness, Trace]:
+    ) -> tuple[Harness, Trace, bool]:
         assert self.llm is not None
         harness = Harness(scene, max_calls=self.config.max_tool_calls)
         conversation = self.messages(trigger, scene, judge)
         started = self._clock()
         error: str | None = None
+        timed_out = False
         runner = self.llm.agent_runner()
         try:
             async with asyncio.timeout(self.config.wake_timeout_s):
@@ -229,6 +231,7 @@ class Agent:
                     error = await self._chat_loop(harness, conversation, judge)
         except TimeoutError:
             error = f"no verdict within {self.config.wake_timeout_s:g} s"
+            timed_out = True
         except Exception as e:  # any failure: fail open
             error = f"{type(e).__name__}: {e}"
         if error is not None:
@@ -245,7 +248,7 @@ class Agent:
             latency_s=round(self._clock() - started, 3),
             error=error,
         )
-        return harness, trace
+        return harness, trace, timed_out
 
     async def _chat_loop(
         self, harness: Harness, conversation: list[Message], judge: list[str]

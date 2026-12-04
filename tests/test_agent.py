@@ -171,6 +171,39 @@ async def test_background_helpers_and_held_verdicts_never_wake_the_model() -> No
     assert llm.requests == []
 
 
+X11_HELPERS = [
+    "i3bar",
+    "i3status",
+    "polybar",
+    "dunst",
+    "picom",
+    "xfce4-panel",
+    "xfce4-notifyd",
+    "plasmashell",
+    "lxpanel",
+    "tint2",
+]
+
+
+async def test_desktop_helpers_never_wake_the_model() -> None:
+    """A bar, a status line, a notification daemon, a compositor: on X11 without app scopes
+    each is sensed as an app of its own (pid-N), and is settled the way waybar and mako are."""
+    for name in ["waybar", "mako", *X11_HELPERS]:
+        llm = ScriptedBackend([])
+        helper = app(f"pid-{len(name)}", name, own_scope=False)
+        wake = await Agent(llm).handle(
+            trigger("new_app", helper.app_id), scene(AppTable(ts=T0, apps=[helper]))
+        )
+        assert [(v.verdict, v.source) for v in wake.verdicts] == [("on", "rule")], name
+        assert wake.trace is None and llm.requests == [], name
+
+
+def test_a_desktop_helper_name_on_a_game_is_still_judged() -> None:
+    fake = app("pid-7", "polybar", is_game_likely=True, game_markers=["proton"])
+    apps = AppTable(ts=T0, apps=[fake])
+    assert Agent(None).cheap(fake.app_id, trigger("new_app", fake.app_id), scene(apps)) is None
+
+
 def test_a_background_name_on_a_game_is_not_background() -> None:
     fake = app("app-x.scope", "wl-copy", is_game_likely=True, game_markers=["proton"])
     apps = AppTable(ts=T0, apps=[fake])
@@ -350,6 +383,7 @@ async def test_a_model_error_ends_the_wake_with_no_verdicts() -> None:
     assert wake.trace is not None and "LLMTimeout" in (wake.trace.error or "")
     assert wake.trace.action is None
     assert agent.unsure == {GAME}  # checked again later
+    assert not wake.timed_out  # the backend's own deadline: an error like any other
 
 
 async def test_a_slow_wake_times_out_with_no_verdicts() -> None:
@@ -361,6 +395,7 @@ async def test_a_slow_wake_times_out_with_no_verdicts() -> None:
     wake = await agent.handle(trigger("new_app", GAME), scene(table("game")))
     assert wake.verdicts == []
     assert wake.trace is not None and wake.trace.error == "no verdict within 0.05 s"
+    assert wake.timed_out  # the daemon reads it: no answer before the wake's deadline
 
 
 async def test_without_a_model_only_the_cheap_path_runs() -> None:

@@ -419,3 +419,122 @@ async def test_release_stops_a_wake_and_its_mcp_server(fake: Fake) -> None:
     assert done.trace is not None and "stopped by Warden" in (done.trace.error or "")
     assert gone(pid)
     assert not fake.workdir.exists()
+
+
+# --- what the status bar is told when Claude Code gives no answer --------------------------
+
+
+@pytest.mark.parametrize(
+    ("scenario", "cause", "reason"),
+    [
+        (
+            {"stdout": result(is_error=True, result="Claude AI usage limit reached|1796212200")},
+            "usage",
+            "Claude Code is out of usage",
+        ),
+        (
+            {"stdout": result(is_error=True, result="You've hit your limit · resets 3pm")},
+            "usage",
+            "Claude Code is out of usage",
+        ),
+        (
+            {"stdout": "not json", "stderr": "Invalid API key · Please run /login", "exit": 1},
+            "login",
+            "Claude Code is not logged in",
+        ),
+        (
+            {"stdout": result(is_error=True, result="API Error: Connection error.")},
+            "unreachable",
+            "Claude Code can't be reached",
+        ),
+        (
+            {"stdout": "", "stderr": "physics worksheet: something odd", "exit": 3},
+            "error",
+            "Claude Code gave an error",
+        ),
+    ],
+)
+async def test_each_claude_code_failure_is_named_in_fixed_words(
+    fake: Fake, scenario, cause, reason
+):
+    from warden.llm.health import classify
+
+    fake.scenario(**scenario)
+    with pytest.raises(LLMError) as caught:
+        await fake.backend().chat([Message.user("hi")], prompt_version="t", kind="chat")
+    assert classify(caught.value, "claude-code") == (cause, reason)
+
+
+async def test_a_missing_or_slow_claude_is_named_too(fake: Fake) -> None:
+    from warden.llm.health import classify
+
+    missing = ClaudeCodeBackend(command=str(fake.dir / "nope"), workdir=fake.workdir)
+    with pytest.raises(LLMError) as caught:
+        await missing.chat([Message.user("hi")], prompt_version="t", kind="chat")
+    assert classify(caught.value, "claude-code") == ("missing", "Claude Code was not found")
+    fake.scenario(sleep=30, stdout=result())
+    slow = fake.backend(chat_timeout_s=0.5, retries=0)
+    with pytest.raises(LLMTimeout) as timed:
+        await slow.chat([Message.user("hi")], prompt_version="t", kind="chat")
+    assert classify(timed.value, "claude-code") == ("timeout", "Claude Code timed out")
+
+
+async def test_the_daemon_shows_claude_code_out_of_usage_and_back(fake: Fake, tmp_path) -> None:
+    """A session's wakes run on the stand-in claude: out of usage, the status and the bar say
+    so and nothing is acted on; one good run later, they don't."""
+    from warden.actuators import Host
+    from warden.config import Config
+    from warden.daemon import Daemon
+    from warden.status import waybar
+    from warden.store import Store
+
+    class NoHost(Host):
+        async def run(self, argv, timeout):
+            return 0, ""
+
+        def signal(self, pid, sig):
+            return True
+
+    clock = [T0]
+    desktop = {"procs": load_fixture(FIXTURES / "idle.json")}
+    fake.scenario(stdout=result(is_error=True, result="Claude AI usage limit reached|1796212200"))
+    with Store(tmp_path / "w.db") as store:
+        daemon = Daemon(
+            Config(),
+            store,
+            socket_path=fake.dir / "w.sock",
+            sense=lambda: (desktop["procs"], {}),
+            focus_detect=lambda: None,
+            browser=None,
+            clock=lambda: clock[0],
+            host=NoHost(ledger=fake.dir / "frozen.json"),
+            autotick=False,
+            llm=fake.backend(),
+        )
+        try:
+            state = await daemon.start_session("physics worksheet", 45)
+            assert daemon.status()["model"]["state"] == "unknown"
+            clock[0] += 2
+            await daemon.tick()  # session_start: one wake, which Claude Code can't run
+            await daemon.drain()
+            model = daemon.status()["model"]
+            assert model["state"] == "unavailable" and model["since"] == T0 + 2
+            assert (model["backend"], model["fallback"]) == ("claude-code", None)
+            assert model["reason"] == "Claude Code is out of usage"
+            bar = waybar(daemon.status())
+            assert bar["text"] == "45 min · physics worksheet"  # the text stays as it is
+            assert "nomodel" in bar["class"]
+            assert "Claude Code is out of usage" in bar["tooltip"]
+            assert store.actions(state.session_id) == []  # failed open: nothing acted on
+
+            fake.scenario(stdout=result())  # the usage is back: the next run ends well
+            desktop["procs"] = load_fixture(FIXTURES / "game.json")
+            clock[0] += 2
+            await daemon.tick()  # new_app: the game, and one wake for it
+            await daemon.drain()
+            model = daemon.status()["model"]
+            assert (model["state"], model["since"], model["reason"]) == ("ok", T0 + 4, None)
+            assert model["last_failure"]["reason"] == "Claude Code is out of usage"
+            assert "nomodel" not in waybar(daemon.status())["class"]
+        finally:
+            await daemon.shutdown()

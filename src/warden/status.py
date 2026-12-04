@@ -15,8 +15,13 @@ Waybar's ``custom/warden`` module reads it, and so do omarchy-shell's ``command`
     Waybar styles any class with CSS.
   - ``stalled`` when the heartbeat has stopped.
   - ``frozen`` while Warden holds an app frozen.
+  - ``nomodel`` while the model isn't answering during a session (Claude Code out of usage,
+    logged out, not installed, timing out): apps the cheap path can't settle go unjudged,
+    so Warden takes no action on them (fail open). ``fallback`` while the fallback model
+    (``[llm] fallback``) answers in its place.
   - ``dryrun`` when the daemon acts on nothing.
-- ``tooltip``: the details, one fact per line.
+- ``tooltip``: the details, one fact per line. With ``nomodel`` or ``fallback``, one line
+  says since when and why ("Claude Code is out of usage").
 - ``percentage``: how much of the session has gone, from 0 to 100.
 
 Waybar renders ``text`` and ``tooltip`` as Pango markup, so both are escaped by default.
@@ -28,6 +33,11 @@ omarchy-shell.
 user away right now. A frozen app adds the ``frozen`` class and a tooltip line, but doesn't
 keep the bar red, since the user is back on task. (In a dry run the policy still counts the
 app as frozen, though nothing was, so the tooltip says it "would be frozen".)
+
+**The model** (``status["model"]``, from ``warden.llm.health``): the daemon reports whether
+the calls it makes anyway got an answer. The bar shows it only during a watched session, and
+``warden status`` only when the model isn't answering or the fallback is. The main text never
+changes for it.
 
 **The heartbeat** has two parts:
 
@@ -43,6 +53,7 @@ Fail open: the bar always gets a line. A status it can't read gives "Warden erro
 import html
 import math
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -60,6 +71,7 @@ NOT_RUNNING = "The warden daemon is not running.\nStart it: systemctl --user sta
 _RESTART = "Restart it: systemctl --user restart warden"
 _JOURNAL = "journalctl --user -u warden"
 _DRY_RUN = "Dry run: Warden watches and logs, and acts on nothing."
+_NO_JUDGING = "Warden takes no action on apps it can't judge"
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 type Status = dict[str, Any]
@@ -141,8 +153,13 @@ def _bar(status: Status | None, down: str | None) -> dict[str, Any]:
     if frozen:
         held = "Would be frozen" if dry else "Frozen"  # a dry run froze nothing
         lines.append(f"{held}: {_names(session, frozen)}")
+    note = model_note(status)
+    if note is not None:
+        lines.append(note.bar_line)
     tooltip = "\n".join(lines + dry_line)
     extra = ["frozen"] if frozen else []
+    if note is not None:
+        extra.append(note.css)
     if not pulling:
         text = f"{left} · {_clip(task, TASK_CHARS)}"
         return _state("ontask", text, tooltip, *extra, *dry, percentage=gone)
@@ -185,6 +202,65 @@ def stalled_for(status: Status) -> float | None:
         return None
     quiet = float(now) - float(last)
     return quiet if quiet > max(STALL_MIN_S, STALL_TICKS * float(tick_s)) else None
+
+
+@dataclass(frozen=True)
+class ModelNote:
+    """What the daemon says of the model, ready to print: there is one only while the model
+    isn't answering (``nomodel``) or the fallback answers in its place (``fallback``)."""
+
+    css: str  # the bar's class: "nomodel" or "fallback"
+    since: str  # " since 10:42", or ""
+    why: str  # " (Claude Code is out of usage)", or ""
+    fallback: str  # the fallback backend's name
+    last_failure: str  # "10:57, Ollama can't be reached", or ""
+
+    @property
+    def bar_line(self) -> str:
+        if self.css == "nomodel":
+            return f"Model not answering{self.since}{self.why}. {_NO_JUDGING}."
+        return f"The fallback model ({self.fallback}) is answering{self.since}{self.why}."
+
+    @property
+    def status_line(self) -> str:
+        if self.css == "nomodel":
+            return f"Model: not answering{self.since}{self.why}. {_NO_JUDGING}."
+        return f"Model: the fallback ({self.fallback}) is answering{self.since}{self.why}."
+
+
+def model_note(status: Status) -> ModelNote | None:
+    """The model's ``ModelNote``; None while it answers, before any call, and for a daemon
+    that doesn't say (or says something this can't read)."""
+    model = status.get("model")
+    if not isinstance(model, dict):
+        return None
+    state = model.get("state")
+    if state not in ("unavailable", "fallback"):
+        return None
+    reason = model.get("reason")
+    failure = model.get("last_failure")
+    last = ""
+    if isinstance(failure, dict) and failure.get("reason"):
+        when = _clock_or_none(failure.get("at"))
+        what = _clip(failure["reason"], TOOLTIP_CHARS)
+        last = f"{when}, {what}" if when else what
+    since = _clock_or_none(model.get("since"))
+    return ModelNote(
+        css="nomodel" if state == "unavailable" else "fallback",
+        since=f" since {since}" if since else "",
+        why=f" ({_clip(reason, TOOLTIP_CHARS)})" if reason else "",
+        fallback=_clip(model.get("fallback") or "unnamed", NAME_CHARS),
+        last_failure=last,
+    )
+
+
+def _clock_or_none(ts: object) -> str | None:
+    if isinstance(ts, bool) or not isinstance(ts, int | float):
+        return None
+    try:
+        return clock_text(float(ts))
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 def _gone_pct(session: dict[str, Any]) -> int:
@@ -239,6 +315,9 @@ def format_status(status: Status) -> str:
         apps = "?" if session.get("apps") is None else session["apps"]
         focus = session.get("focus_adapter") or "none"
         lines.append(f"  apps: {apps} · triggers so far: {session['triggers']} · focus: {focus}")
+    note = model_note(status)
+    if note is not None:
+        lines.append(note.status_line)
     browser = status.get("browser") or {}
     if not browser.get("listening"):
         lines.append("Browser extension: server not running (see `warden doctor`)")

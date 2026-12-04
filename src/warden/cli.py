@@ -16,7 +16,9 @@ Every command but ``daemon``, ``doctor``, ``record``, ``explain`` and ``summary`
 the daemon over the control socket (``warden.control``). ``status --waybar`` always prints
 one JSON line for a Waybar ``custom`` module (``return-type: json``), "Warden off" when the
 daemon is down; ``--plain`` leaves out Pango markup, for omarchy-shell (``warden.status``,
-docs/waybar.md).
+docs/waybar.md). ``status``, the bar and ``doctor`` also say when the model isn't answering
+(Claude Code out of usage, say) or the fallback answers for it: the daemon learns it from the
+calls it makes anyway, and ``doctor`` itself never contacts the model.
 
 ``start`` first compiles the task profile (Chunk 12, ``warden.agent.profile``) with the
 model in ``[llm]`` and shows it; at a terminal it then asks whether to start with it, edit
@@ -57,7 +59,14 @@ from typing import Any
 from warden.config import Config, ConfigError, LLMConfig, default_config_path, load_config
 from warden.control import TIMEOUT_S, ControlError, NotRunning, default_socket_path, request
 from warden.models import TaskProfile
-from warden.status import ask_status, clock_text, format_status, minutes_text, waybar
+from warden.status import (
+    ask_status,
+    clock_text,
+    format_status,
+    minutes_text,
+    model_note,
+    waybar,
+)
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _DURATION = re.compile(r"(?:(?P<h>\d+)h)?(?:(?P<m>\d+)(?:m|min)?)?")
@@ -892,6 +901,24 @@ def doctor_lines(
         return ["model: replay (cassettes only)"]
 
     check("model", model_check)
+
+    def model_now_check() -> list[str]:
+        """What the daemon's own calls found, while the model isn't answering or the
+        fallback answers for it. Doctor itself never contacts the model."""
+        note = None if status is None else model_note(status)
+        if note is None:
+            return []
+        if note.css == "fallback":
+            return [f"model now: the fallback ({note.fallback}) is answering{note.since}{note.why}"]
+        out = [
+            f"model now: NOT ANSWERING{note.since}{note.why}: Warden takes no action on apps "
+            "it can't judge"
+        ]
+        if note.last_failure:
+            out.append(f"model last failure: {note.last_failure}")
+        return out
+
+    check("model now", model_now_check)
 
     def db_check() -> list[str]:
         from warden.store import default_db_path

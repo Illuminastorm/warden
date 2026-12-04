@@ -243,8 +243,12 @@ def test_an_answer_must_be_an_object(data):
 
 @pytest.mark.parametrize(
     "shell",
-    ["chromium", "Firefox", "google-chrome", "foot", "kitty", "Alacritty", "warden", "hyprland"],
-)
+    [
+        "chromium", "Firefox", "google-chrome", "foot", "kitty", "Alacritty", "warden", "hyprland",
+        "waybar", "mako", "i3bar", "i3status", "polybar", "dunst", "picom", "xfce4-panel",
+        "xfce4-notifyd", "plasmashell", "lxpanel", "tint2",
+    ],
+)  # fmt: skip
 def test_the_model_cannot_allow_or_forbid_a_browser_terminal_or_warden(shell):
     result = from_answer("essay", 30, {"allowed_apps": [shell], "forbidden": [shell]})
     assert result.allowed_apps == []

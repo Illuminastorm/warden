@@ -54,6 +54,10 @@ unfinished sessions are closed at their planned end.
 Status: ``status()`` answers ``warden status`` and the bar (``warden.status`` formats it).
 Its heartbeat is ``sensed_at``, the time of the session's last tick that sensed the
 desktop, so a session whose loop is stuck, or whose sensing keeps failing, shows as off.
+Its ``model`` says whether the model is answering (``warden.llm.health``): both backends are
+wrapped with ``watch()``, so every wake and override answer reports how it went, and a wake
+or override turn that runs out of time with no answer counts as a timeout. Each session
+starts ``unknown``. It only reports: a model that doesn't answer is failed open as before.
 
 Fail open: a sensing error skips the tick, a store error loses that row, a focus adapter
 or browser server that fails is logged and Warden carries on without it. None of it ever
@@ -94,6 +98,7 @@ from warden.browser import BrowserServer, resolve_token
 from warden.config import Config
 from warden.control import ControlServer, default_socket_path
 from warden.llm import Backend
+from warden.llm.health import ModelHealth, backend_names, watch
 from warden.models import (
     Action,
     App,
@@ -217,9 +222,17 @@ class Daemon:
         self._sleep = sleep
         self._autotick = autotick
         self._host = Host() if host is None else host
-        self._llm = llm  # the judge's model; None: the agent's cheap path only
+        # Is the model answering? Every call of both backends reports to it (``watch``).
+        self.model_health = ModelHealth(
+            *backend_names(llm if llm is not None else override_llm), clock=clock
+        )
+        # The judge's model; None: the agent's cheap path only.
+        self._llm = None if llm is None else watch(llm, self.model_health)
         # The override desk's model (``override.desk_llm_config``); the judge's by default.
-        self._override_llm = llm if override_llm is None else override_llm
+        if override_llm is None or override_llm is llm:
+            self._override_llm = self._llm
+        else:
+            self._override_llm = watch(override_llm, self.model_health)
         self._session: _Session | None = None
         self._stopping = asyncio.Event()
         self._browser_task: asyncio.Task[None] | None = None
@@ -352,6 +365,7 @@ class Daemon:
     def _begin(self, state: SessionState) -> None:
         session = _Session(state=state, began_at=self._clock())
         self._session = session
+        self.model_health.reset()  # unknown until this session's first call
         adapter = self._detect_focus()
         if adapter is not None:
             session.adapter = adapter.name
@@ -497,6 +511,8 @@ class Daemon:
             focus_adapter=scene.focus_adapter,
         )
         wake = await agent.handle(trigger, scene)
+        if wake.timed_out and wake.trace is not None and not wake.trace.tool_calls:
+            self.model_health.timed_out()  # not one answer before the wake's deadline
         if self._session is not session:
             return  # the session ended during the wake
         for key, text in wake.messages.items():
@@ -786,6 +802,7 @@ class Daemon:
                 "listening": browser is not None,
                 "connected": browser.connected if browser is not None else 0,
             },
+            "model": self.model_health.status(),
             "session": None,
         }
         session = self._session
@@ -894,6 +911,7 @@ class Daemon:
                 reply = await conversation.say(text)
         except TimeoutError:
             reply = conversation.fail("the model took too long", unreachable=True)
+            self.model_health.timed_out()
         except ValueError as e:
             raise SessionError(str(e)) from e
         except ConversationOver as e:

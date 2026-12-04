@@ -66,7 +66,7 @@ Legend: ✓ works and was run; ✓\* expected to work but not run here (the reas
   - Close (SIGTERM, then SIGKILL only if allowed) and tab redirects don't need a scope.
   - Notifications need a notification daemon on the session bus (dunst, xfce4-notifyd). Without one, `notify-send` fails, which is logged and acts on nothing.
   - The live run was inside Hyprland's cgroups, not in a real `startx` login, so the session-scope case is covered by fixture tests (`tests/test_groups.py`, `tests/test_protect.py`), not live.
-- **Not yet handled on X11:** the desktop's own helpers (`i3bar`, `i3status`, `polybar`, `dunst`) aren't on the desktop-shell list the way `waybar` and `mako` are (`agent/profile.py` `SHELL_APPS`). In a session without app scopes they are sensed as apps and go to the model, which treats them as general tools (on or unsure).
+- **The desktop's own helpers on X11** (`i3bar`, `i3status`, `polybar`, `dunst`, `picom`, `xfce4-panel`, `xfce4-notifyd`, `plasmashell`, `lxpanel`, `tint2`) are on the desktop-shell list with `waybar` and `mako` (`agent/profile.py` `SHELL_APPS`). In a session without app scopes they are still sensed as apps, but the agent settles each one on task by rule without asking the model, unless it looks like a game. The task profile can't allow or forbid them either.
 
 ### GNOME, KDE Plasma, Xfce on X11 (not run here)
 - Their window managers (Mutter, KWin, xfwm4) are EWMH window managers and keep `_NET_ACTIVE_WINDOW` up to date, so the X11 adapter covers them. `_NET_WM_PID` is set by the apps themselves (GTK, Qt, Electron and SDL all set it), whatever the desktop.
