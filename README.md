@@ -8,7 +8,7 @@ you talk it through with the model.
 
 **The idea in one line:** the LLM judges, and a deterministic harness constrains every tool
 the LLM can call. The model never freezes or closes anything itself; a plain, tested ladder
-does that, and only for apps the model judged off-task.
+does that, and only for apps judged off-task: by a rule, your task profile or the model.
 
 > **Demo video:** TODO, not recorded yet. <!-- TODO: add the demo video link here -->
 
@@ -489,7 +489,7 @@ docs/                  plan, runbook, handoff, log, override, waybar, portabilit
 - Freeze and close have only acted on test apps; real sessions so far ran in dry run.
 - On a plain login (Sway, i3 or `startx`, no uwsm), one app with its own scope (Chromium, Flatpak) hides the other apps until it exits.
 - GNOME and KDE on Wayland have no focus adapter: Warden judges every app but doesn't know which is in front.
-- The extension didn't report Chromium losing focus in testing, so a tab's "focused" flag isn't trusted alone.
+- Chromium doesn't always tell the extension it lost focus. With a focus adapter, a site counts only while a browser is the focused app; without one (GNOME and KDE on Wayland), Warden has only the extension's word.
 
 ## License
 

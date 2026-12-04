@@ -20,7 +20,7 @@ It reports judge accuracy, the **false-positive rate** (an on-task app judged of
 | `cassettes/<dataset>/` | The model answers each dataset replays (`override/` holds both sides of the persona conversations). |
 | `results.md`, `results.png` | What the last run found. |
 
-The committed judge, adversarial and replay cassettes are **reference answers**: the expected labels played back (`--backend reference`), not a model. They show the pipeline and the checks work and grade no model, and `results.md` says so. The profile cassettes are hand-written (`"model": "scripted"`) for the same reason. The persona cassettes are **qwen3:8b's own answers** (on both sides): those results grade the override desk as it ships.
+The committed judge, adversarial, replay and persona cassettes are **qwen3:8b's own answers** (re-recorded at the Wave 5 close, `26ba8ca`; the personas on both sides), so `results.md` grades qwen3:8b, now the fallback model, not the shipped Claude Haiku. Haiku's judge wakes run inside Claude Code and can't be recorded as cassettes; the README gives its one live run. The profile cassettes are hand-written (`"model": "scripted"`), because Chunk 12's tests are built on them: they show the pipeline and the checks work and grade no model, and `results.md` says so.
 
 ## Grading a real model
 

@@ -175,7 +175,7 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Strikes and the ladder:**
   - Strikes are counted per `app_id`, and a relaunch gets a new id.
   - A service stop thaws and ends the thawed keys' episodes, but keeps their strikes.
-- **Known risks, not yet fixed** (see `overview.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13). The `test_procs` Ctrl-C flake is fixed (Wave 6).
+- **Known risks, not yet fixed** (the README's "Known limitations"; the original review is `docs/archive/overview-2026-12-03.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13). The `test_procs` Ctrl-C flake is fixed (Wave 6).
 
 ## Next
 Chunks 1–18 are all done, 25 days ahead of the plan's dates (`BUILD_PLAN.md` §3). What's left is dogfooding, tuning and shipping (Dec 30–Jan 1).
