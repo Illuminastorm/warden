@@ -13,6 +13,7 @@ let authed = false;
 let backoffMs = 1_000;
 let keepalive = null;
 let reconnectTimer = null;
+let connecting = false; // a connect() is waiting on storage: another one must not start
 let lastSent = "";
 
 async function settings() {
@@ -20,8 +21,21 @@ async function settings() {
   return { token, port: Number.isInteger(port) ? port : DEFAULT_PORT };
 }
 
+// Opens the socket unless one is open or opening. The check and `connecting = true` happen
+// before the first await, so calls that overlap (the top-level call, onInstalled, an alarm,
+// the options page's status poll) can't each open a socket and orphan all but the last.
 async function connect() {
+  if (connecting) return;
   if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) return;
+  connecting = true;
+  try {
+    await openSocket();
+  } finally {
+    connecting = false;
+  }
+}
+
+async function openSocket() {
   clearTimeout(reconnectTimer);
   const { token, port } = await settings();
   if (!token) {
