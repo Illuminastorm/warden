@@ -33,6 +33,8 @@ interface Conversation {
   over: boolean;
   /** Minutes of the pass the user may take now that the model failed; 0 when none. */
   fallback: number;
+  /** The desk decided to end the session, for this reason: the user is asked first. */
+  endReason: string | null;
 }
 
 const note = (text: string): Line => ({ who: "note", text });
@@ -70,7 +72,7 @@ export function OverrideScreen({ arg }: ScreenProps) {
       return;
     }
     openId.current = reply.value.id;
-    setConversation({ opened: reply.value, lines: [], over: false, fallback: 0 });
+    setConversation({ opened: reply.value, lines: [], over: false, fallback: 0, endReason: null });
   };
 
   useEffect(() => {
@@ -131,6 +133,7 @@ export function OverrideScreen({ arg }: ScreenProps) {
         lines: [...c.lines, ...outcome.lines],
         over: outcome.over,
         fallback: outcome.fallback,
+        endReason: outcome.endReason,
       }));
     };
 
@@ -138,7 +141,7 @@ export function OverrideScreen({ arg }: ScreenProps) {
     const outcomeOf = async (
       opened: OverrideOpened,
       reply: OverrideReply,
-    ): Promise<{ lines: Line[]; over: boolean; fallback: number }> => {
+    ): Promise<{ lines: Line[]; over: boolean; fallback: number; endReason: string | null }> => {
       const lines: Line[] = [];
       if (reply.text) lines.push({ who: "warden", text: reply.text });
       const name = oneLine(opened.app.name);
@@ -154,7 +157,7 @@ export function OverrideScreen({ arg }: ScreenProps) {
           ),
         );
         if (reply.fallback <= 0) lines.push(note("Nothing changed."));
-        return { lines, over: true, fallback: Math.max(0, reply.fallback) };
+        return { lines, over: true, fallback: Math.max(0, reply.fallback), endReason: null };
       }
       const decision = reply.decision;
       if (decision !== null) {
@@ -169,18 +172,19 @@ export function OverrideScreen({ arg }: ScreenProps) {
         } else if (decision.action === "deny") {
           lines.push(note(`Denied: ${decision.reason}`), note("Nothing changed."));
         } else {
-          lines.push(note(await endSession(decision.reason)));
+          // as `warden override`: "End the session now? [Y/n]" before ending it
+          return { lines, over: true, fallback: 0, endReason: decision.reason };
         }
-        return { lines, over: true, fallback: 0 };
+        return { lines, over: true, fallback: 0, endReason: null };
       }
       if (reply.over) {
         lines.push(note(`No decision after ${opened.max_turns} replies: nothing changed.`));
-        return { lines, over: true, fallback: 0 };
+        return { lines, over: true, fallback: 0, endReason: null };
       }
       if (!reply.text) {
         lines.push({ who: "warden", text: "(no usable answer: try saying it another way)" });
       }
-      return { lines, over: false, fallback: 0 };
+      return { lines, over: false, fallback: 0, endReason: null };
     };
 
     /** The desk decided to end the session: the daemon leaves that to its client. */
@@ -190,6 +194,21 @@ export function OverrideScreen({ arg }: ScreenProps) {
       if (!ended.ok) return errorText(ended);
       if (!ended.value.stopped) return "No session is running.";
       return endedLine(session?.task ?? null, session?.remaining_s ?? null);
+    };
+
+    /** The user's answer to "End the session now?". */
+    const answerEnd = async (yes: boolean) => {
+      const id = conversation.opened.id;
+      const reason = conversation.endReason;
+      if (reason === null) return;
+      let line = "The session goes on.";
+      if (yes) {
+        setBusy(true);
+        line = await endSession(reason);
+        if (openId.current !== id || !live.current) return;
+        setBusy(false);
+      }
+      update(id, (c) => ({ ...c, lines: [...c.lines, note(line)], endReason: null }));
     };
 
     const takeFallback = async () => {
@@ -216,6 +235,7 @@ export function OverrideScreen({ arg }: ScreenProps) {
         busy={busy}
         onSay={(text) => void say(text)}
         onFallback={() => void takeFallback()}
+        onEnd={(yes) => void answerEnd(yes)}
         onClose={close}
       />
     );
@@ -287,6 +307,7 @@ function Talk({
   busy,
   onSay,
   onFallback,
+  onEnd,
   onClose,
 }: {
   conversation: Conversation;
@@ -294,11 +315,12 @@ function Talk({
   busy: boolean;
   onSay: (text: string) => void;
   onFallback: () => void;
+  onEnd: (yes: boolean) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState("");
   const question = useId();
-  const { opened, lines, over, fallback } = conversation;
+  const { opened, lines, over, fallback, endReason } = conversation;
   const name = oneLine(opened.app.name);
 
   const send = (event: FormEvent) => {
@@ -342,6 +364,19 @@ function Talk({
             </button>
           </p>
         </form>
+      )}
+      {endReason === null ? null : (
+        <>
+          <p>End the session now?</p>
+          <p>
+            <button type="button" disabled={busy} onClick={() => onEnd(true)}>
+              End session
+            </button>{" "}
+            <button type="button" disabled={busy} onClick={() => onEnd(false)}>
+              Keep working
+            </button>
+          </p>
+        </>
       )}
       <p>
         {fallback > 0 ? (

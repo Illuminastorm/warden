@@ -215,8 +215,31 @@ describe("OverrideScreen", () => {
       ),
     );
     await say("I'm done, I want to stop");
+    expect(await screen.findByText("End the session now?")).toBeVisible();
+    expect(end).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "End session" }));
     expect(await screen.findByText('Ended "physics worksheet" (35 min early).')).toBeVisible();
     expect(end).toHaveBeenCalledWith("done for today");
+    expect(screen.queryByText("End the session now?")).toBeNull();
+  });
+
+  it("keeps the session when the user says no to ending it", async () => {
+    const end = vi.fn(async () => ok({ stopped: true, status: sampleStatus() }));
+    show(
+      talking(
+        reply({
+          over: true,
+          decision: { action: "end_session", minutes: null, reason: "done for today" },
+          applied: false,
+        }),
+        { end },
+      ),
+    );
+    await say("I'm done, I want to stop");
+    await userEvent.click(await screen.findByRole("button", { name: "Keep working" }));
+    expect(screen.getByText("The session goes on.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "End session" })).toBeNull();
+    expect(end).not.toHaveBeenCalled();
   });
 
   it("gives up after the last turn", async () => {
