@@ -1,4 +1,4 @@
-# Warden: handoff (2026-12-04, after Wave 6 and the polish batch)
+# Warden: handoff (2026-12-04, after the window's wave)
 
 Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
@@ -137,6 +137,16 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
     - **Doctor's extension hint** names the token file instead of `python -m warden.browser --show-token`, which fails where Warden is a uv tool.
   - **Live:** the service was restarted on `c6c65ab`; doctor is all OK and `status --json` carries `model`.
 
+- **The window, Chunks 19–21 (2026-12-04): a bare-bones Electron + React + TypeScript window in `gui/`, built by three subagents after an orchestrator prep. Suite: 1836 passed, 3 skipped (pytest) and 214 passed, 2 skipped (Vitest). `models.py` unchanged.**
+  - **Why bare bones:** the user asked for plain black and white "clicking boxes" as proof that Warden works, with decoration once the backend is done. The rules are in BUILD_PLAN ("The window (Chunks 19–21)"): browser controls only, the CLI's wording, no AI look, untrusted text as React text, and only a client of the daemon.
+  - **Prep (`9dda5aa`):** the contract `gui/src/shared/api.ts` (`WardenApi` and every reply shape), a sandboxed preload, a strict CSP, six tabs, `usePolled`, `format.ts`, `fakeApi()`, `tests/test_gui_js.py` (runs Vitest inside pytest when `gui/node_modules` exists), `scripts/test-daemon.sh`, `scripts/screenshot.sh` (hidden Xvfb display 219–239) and `WARDEN_GUI_FAKE` canned answers.
+  - **Chunk 19, the bridge (`9b3e7ec`):** `main/daemon.ts` (one connection per request; `override_say` waits its `say_timeout_s` + 5 s), `main/commands.ts` (`execFile` only), `main/ipc.ts` (sender check, every argument checked, never throws). Python: `warden profile TASK 45m --json` (compiles, starts nothing, fails open) and the daemon's read-only `{"cmd": "apps"}`.
+  - **Chunk 20, session screens (`4226ac7`):** Status (header lines, countdown, the app table with verdict, source, reason, strikes, rung, frozen and pass; "Ask for a pass"; End session with a reason), Start (profile as tick boxes), Override (the conversation in `warden override`'s words). The orchestrator added the "End the session now?" step before the desk's `end_session` (`d14fbc6`).
+  - **Chunk 21, history and labels (`146137f`):** Summary, Explain (wakes in `<details>`), Labels (radio buttons and `o`/`f`/`u`, `j`/`k`). Python: `warden-eval label ID on|off|clear` and `accept --json`. Canned answers are invented: none of the user's activity is committed.
+  - **Live run (orchestrator):** a test daemon, a session whose profile forbids a dummy `steam` (a copy of `sleep` in its own scope). Every tab worked: steam went off-task, then notify and warn (dry run only logs), with a pass offered; Summary and Explain read the test database; Labels read the real `candidates.jsonl` without changing it.
+  - **Found live and fixed:** Warden sensed its own window as an app named "electron" and woke the judge on it, so a real session could have frozen the window used to ask for a pass. The main process now sets `process.title = "warden-window"` (a symlink name doesn't stick: Electron resets it), and `SHELL_APPS` settles that name on by rule with the reason "Warden itself" (`62f08f5`, `4dd04e9`).
+  - **Service:** restarted on the new code; `apps` answers.
+
 ## Checkpoint C (done, 2026-12-03)
 - **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. It runs the editable install (`uv tool install -e .`) of this repo, so after a merge, `systemctl --user restart warden` puts the new code live. Restarting resumes an open session. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
 - **Session:** a 2-minute dry-run session went terminal → the Warden options page → YouTube (search, then a video) → Steam → Geometry Dash → terminal → game → game quit → Chromium → terminal. It is now the replay fixture `tests/fixtures/sessions/checkpoint_c/`; the only edit was the terminal title's user and host, changed to `user@host`.
@@ -201,19 +211,24 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Known risks, not yet fixed** (the README's "Known limitations"; the original review is `docs/archive/overview-2026-12-03.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13). The `test_procs` Ctrl-C flake is fixed (Wave 6).
 
 ## Next
-Chunks 1–18 and the polish batch are done. What's left is the user's part, dogfooding and shipping (Dec 30–Jan 1).
+Chunks 1–21 and the polish batch are done. What's left is the user's part, dogfooding, the window's decoration and shipping (Dec 30–Jan 1).
 
 1. **The user:**
+   - Try the window: `cd ~/Projects/warden/gui && npm start` (built already). It talks to the real daemon: Start begins a real (dry-run) session, and Start's profile and Override ask Claude Code.
    - Reload the extension in `chrome://extensions` (double-connect fix).
    - Decide for the README: a license (none yet), the demo video, the repository URL (no git remote yet; the clone line has a placeholder), and whether one labelled Haiku live-run table beside the reproducible qwen3:8b numbers is how Haiku's results should be shown.
    - Real study sessions under `warden start` in dry run, then read them with `warden summary` and `warden explain`.
-   - Label 150–300 judge cases (`uv run warden-eval candidates`, then `accept`), the plan's "half the grade".
+   - Label 150–300 judge cases: `uv run warden-eval candidates`, then the window's Labels tab (or edit the file), then "Move labelled cases to judge.jsonl". This is the plan's "half the grade".
    - Add the override keybind (`docs/override.md`) and the bar entry (`docs/waybar.md`, now with `nomodel`/`fallback` CSS).
    - Check the "Help improve Claude" setting.
 2. **Dogfooding and tuning (Dec 25–29):**
    - From real traces, tune the thresholds, then decide with the user when to set `dry_run = false`. Freeze and close have never acted on a real session.
    - Check `warden summary`'s numbers against what the user remembers.
-3. **Ship:** the demo video, and the README's last decisions above.
+3. **The window, after the backend is done:** the decoration (the user wants colour and a mascot then). Open items:
+   - A distraction's Explain button guesses its time with `explain()` calls, because `summary.Distraction` has no time; a `first_off_ts` field would remove the lookups.
+   - No desktop entry or Hyprland window rule yet.
+   - On Wayland, the window's app_id is Electron's default.
+4. **Ship:** the demo video, and the README's last decisions above.
 
 ## Orchestrator lessons
 - Never `cd` into a worktree at the top level of a command; use subshells or `git -C`.
@@ -237,4 +252,8 @@ Chunks 1–18 and the polish batch are done. What's left is the user's part, dog
 - **Nested X servers: never `Xvfb -displayfd`, and never a low display number.** On this machine Hyprland's lock file names a live pid, but its sockets are `X0` and `X0_` with no abstract socket, so `-displayfd` picked `:0`, and Xvfb unlinked Hyprland's `/tmp/.X11-unix/X0` before binding its own. Give every nested X server an explicit high number (`:71`) after checking that `/tmp/.X71-lock` and `/tmp/.X11-unix/X71` don't exist. If `DISPLAY=:0 xprop -root` says "unable to open display" while `Xwayland` runs, check `ss -xlp | grep X11-unix` for a listener on a path that no longer exists.
 - **The X lock file's pid is zero-padded** (`0000001323`): `ps -p $(cat /tmp/.X0-lock)` misreads it. Use `$((10#$(tr -d ' ' < /tmp/.X0-lock)))`.
 - **In-process subagents (the Agent tool) worked well for a wave:** give each one an absolute worktree path, tell it to start every command with `cd <worktree> &&` and never to edit the main checkout (the live service's editable install), and have each end with DONE or BLOCKED plus a report. They can't be watched live; their report is all you see, so ask for exact live-run results.
+- **The user's 5-hour usage limit stops subagents mid-task:** they keep their work in their worktrees. Check what they wrote for anything odd, then resume each with SendMessage after the reset instead of starting new ones.
+- **Electron screenshots without the desktop:** Electron's headless platform (`--ozone-platform=headless`) captured empty 87-byte PNGs. Use `gui/scripts/screenshot.sh` (Xvfb on a free display 219–239, `--ozone-platform=x11 --disable-gpu`), and unset `WAYLAND_DISPLAY` and `ELECTRON_OZONE_PLATFORM_HINT` so nothing opens on the user's Hyprland.
+- **Electron 45 downloads its binary on first use** (to `~/.cache/electron`), not at `npm ci`. npm 12 blocks dependencies' install scripts by default, but Electron no longer needs one.
+- **A process's name comes from `comm`,** which psutil reads, and Electron resets it after a symlinked start. Set `process.title` in the main process instead.
 - **A live test daemon beside the real service:** point `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME` at one short private dir, set its own browser port, and use `[llm] backend = "replay"` with `fallback = ""`. The daemon thaws leftovers from the ledger in `$XDG_RUNTIME_DIR/warden/` when it stops, so a shared runtime dir would touch the real service's ledger. In dry run it needs no session bus.

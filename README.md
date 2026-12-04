@@ -227,6 +227,20 @@ the ladder. **`summary`** gives time on task, off task and unknown per session, 
 distractions, the actions, the overrides and the model wakes. Both read the database directly
 and never ask a model.
 
+**The window** (`gui/`) does the same in a plain black-and-white desktop window: start a
+session (with the task profile as tick boxes), watch every app's verdict, reason and rung
+live, ask for a pass, end the session, read a day's summary, explain a moment, and label judge
+cases by clicking. It is only a client of the daemon: every limit is still the daemon's.
+
+```bash
+cd gui && npm ci && npm run build   # once (needs Node; Electron downloads on first start)
+npm start                           # the window, on the running daemon
+```
+
+It runs as `warden-window`, which the judge settles on-task by rule, so Warden never acts on
+the window you ask for a pass in. `warden profile "task" 45m --json` (what its Start tab uses)
+compiles a profile and starts nothing.
+
 **`record [DIR] [--session ID]`** writes a session to plain files (by default under
 `~/.local/share/warden/recordings/`) that tests and evals can replay. It holds window and tab
 titles: read it before you share it.
@@ -441,9 +455,11 @@ uv run ruff format          # first, if you changed code
 uv run ruff check && uv run pytest
 ```
 
-On 2026-12-04 that gave 1803 passed and 3 skipped. The skipped tests hit a real model and run
+On 2026-12-04 that gave 1836 passed and 3 skipped. The skipped tests hit a real model and run
 only with `WARDEN_LLM_SMOKE=ollama`, `cloud` or `google`. The extension's JavaScript tests run
-under Node and are skipped without it.
+under Node, and the window's (214 Vitest tests, no display) run when `gui/node_modules`
+exists; both are skipped otherwise. In `gui/`, `npm run check` runs the format check, the
+types and its tests.
 
 - **Tests need no window manager, GPU, network or model.** They use recorded fixtures in
   `tests/fixtures/` (process snapshots, fdinfo, Sway and X11 output, and the Checkpoint C
