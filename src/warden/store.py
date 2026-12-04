@@ -19,6 +19,10 @@ so threads may share it (the daemon can call it through ``asyncio.to_thread``). 
 runs in WAL mode, so other processes, such as ``warden explain`` or the sqlite3 shell, can
 read while the daemon writes. A file with another schema version is refused (StoreError).
 
+``Store(path, read_only=True)`` only reads: it never creates the file, its directory or the
+tables, and every write fails. ``warden explain`` and ``warden summary`` open it that way,
+and read one session's rows at once with ``session_log(session_id)``.
+
 Recordings
 ----------
 ``Store.record_session(dir)`` writes one session as plain files, and ``load_recording(dir)``
@@ -119,6 +123,20 @@ class Trace(WardenModel):
     error: str | None = None  # why the wake stopped early: model error, timeout, harness refusal
 
 
+class SessionLog(WardenModel):
+    """Everything logged about one session, each list in time order: what ``warden explain``
+    and ``warden summary`` read (``Store.session_log``)."""
+
+    session: SessionRecord
+    snapshots: list[AppTable]
+    events: list[AdapterEvent]
+    triggers: list[Trigger]
+    verdicts: list[Verdict]
+    actions: list[ActionRecord]
+    overrides: list[OverrideRecord]
+    traces: list[Trace]
+
+
 class Recording(WardenModel):
     """One session as ``Store.record_session`` wrote it: what a replay feeds through Warden."""
 
@@ -145,13 +163,20 @@ def default_db_path() -> Path:
 class Store:
     """Warden's log of sessions, in one SQLite file (see the module docstring)."""
 
-    def __init__(self, path: Path | str | None = None) -> None:
+    def __init__(self, path: Path | str | None = None, *, read_only: bool = False) -> None:
         """Open the database at ``path`` (``default_db_path()`` when None), creating the file
-        and its directory if needed. Raises StoreError for a file with another schema."""
+        and its directory if needed. Raises StoreError for a file with another schema.
+
+        ``read_only``: open an existing file only to read it. Nothing is created, every
+        write raises ``sqlite3.OperationalError``, and a file that is missing, isn't a
+        database or holds no Warden tables raises StoreError."""
         self.path = default_db_path() if path is None else Path(path)
+        self._lock = threading.RLock()
+        if read_only:
+            self._conn = self._open_read_only()
+            return
         # 0o700: the log holds window titles, tab titles and the user's tasks.
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._lock = threading.RLock()
         self._conn = sqlite3.connect(
             self.path, timeout=_BUSY_TIMEOUT_S, autocommit=True, check_same_thread=False
         )
@@ -165,6 +190,31 @@ class Store:
         except BaseException:
             self._conn.close()
             raise
+
+    def _open_read_only(self) -> sqlite3.Connection:
+        uri = f"{self.path.absolute().as_uri()}?mode=ro"  # as_uri escapes "?" and "#"
+        try:
+            conn = sqlite3.connect(
+                uri, uri=True, timeout=_BUSY_TIMEOUT_S, autocommit=True, check_same_thread=False
+            )
+        except sqlite3.Error as e:
+            raise StoreError(f"{self.path}: can't read it ({e})") from e
+        try:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            tables = conn.execute("SELECT count(*) FROM sqlite_schema").fetchone()[0]
+        except sqlite3.Error as e:
+            conn.close()
+            raise StoreError(f"{self.path}: can't read it ({e})") from e
+        if version == 0 and tables == 0:
+            conn.close()
+            raise StoreError(f"{self.path} holds no Warden data yet")
+        if version != _SCHEMA_VERSION:
+            conn.close()
+            raise StoreError(
+                f"{self.path}: database schema version {version}, but this Warden reads"
+                f" version {_SCHEMA_VERSION}; was it written by a newer Warden?"
+            )
+        return conn
 
     def close(self) -> None:
         with self._lock:
@@ -387,6 +437,24 @@ class Store:
         until: float | None = None,
     ) -> list[Trace]:
         return self._select("traces", Trace, session_id, since, until)
+
+    def session_log(self, session_id: str) -> SessionLog | None:
+        """Every row one session logged, read in one transaction so the lists agree with
+        each other; None if the session was never logged."""
+        with self._transaction():
+            record = self.session(session_id)
+            if record is None:
+                return None
+            return SessionLog(
+                session=record,
+                snapshots=self.snapshots(session_id),
+                events=self.events(session_id),
+                triggers=self.triggers(session_id),
+                verdicts=self.verdicts(session_id),
+                actions=self.actions(session_id),
+                overrides=self.overrides(session_id),
+                traces=self.traces(session_id),
+            )
 
     # Recordings
 
