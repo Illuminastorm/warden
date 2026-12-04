@@ -1,0 +1,73 @@
+{
+  "summary": {
+    "ok": true,
+    "value": {
+      "date": "2026-12-04",
+      "sessions": [],
+      "total": {
+        "sessions": 0,
+        "planned_s": 0.0,
+        "actual_s": 0.0,
+        "time": {
+          "on_s": 0.0,
+          "off_s": 0.0,
+          "pass_s": 0.0,
+          "unknown_s": 0.0
+        },
+        "distractions": [],
+        "actions": [],
+        "overrides": {
+          "asked": 0,
+          "granted": 0,
+          "denied": 0,
+          "minutes": 0.0,
+          "used": 0,
+          "allowed": 0,
+          "items": []
+        },
+        "wakes": {
+          "count": 0,
+          "failed": 0,
+          "p50_s": null,
+          "errors": []
+        }
+      }
+    }
+  },
+  "explain": {
+    "ok": true,
+    "value": {
+      "at": 1796266800.0,
+      "since": 1796266740.0,
+      "until": 1796266860.0,
+      "app": null,
+      "session": null,
+      "focus": null,
+      "entries": [],
+      "origins": [],
+      "ladders": [],
+      "before": {
+        "ts": 1796263925.412,
+        "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+        "kind": "session_end",
+        "task": "statistics homework",
+        "minutes": 45,
+        "early_s": 175.0,
+        "reason": "finished the problem set"
+      },
+      "after": {
+        "ts": 1796277600.412,
+        "session_id": "8d1f2a3b4c5d4e6f9a0b1c2d3e4f5a6b",
+        "kind": "session_start",
+        "task": "read chapter 4",
+        "minutes": 30,
+        "early_s": null,
+        "reason": null
+      }
+    }
+  },
+  "candidates": {
+    "ok": true,
+    "value": []
+  }
+}
