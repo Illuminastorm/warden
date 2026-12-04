@@ -34,6 +34,14 @@ export type Result<T> =
 
 export type ModelState = "unknown" | "ok" | "fallback" | "unavailable";
 
+/** The model's last failure (`llm/health.py` `Failure`), kept across sessions for doctor. */
+export interface ModelFailure {
+  at: number;
+  backend: string;
+  cause: string;
+  reason: string;
+}
+
 export interface ModelHealth {
   state: ModelState;
   since: number | null;
@@ -42,7 +50,7 @@ export interface ModelHealth {
   cause: string | null;
   /** A fixed phrase ("out of usage", "not logged in", ...), never the raw error. */
   reason: string | null;
-  last_failure: number | null;
+  last_failure: ModelFailure | null;
 }
 
 export type BlockedStatus = "frozen" | "off-task" | "struck";

@@ -4,6 +4,7 @@
  */
 :root {
   color-scheme: light;
+  accent-color: #000; /* ticked checkboxes and radio buttons: black, not Chromium's blue */
 }
 
 body {
