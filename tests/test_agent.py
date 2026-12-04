@@ -215,6 +215,18 @@ async def test_lock_screens_and_idle_daemons_are_on_by_rule_even_in_an_app_scope
         assert wake.trace is None and llm.requests == [], name
 
 
+async def test_wardens_own_window_is_on_by_rule() -> None:
+    """The window (gui/) runs as "warden-window": judging it off-task could freeze the very
+    window the user asks for a pass in, so the judge settles it "on" without the model."""
+    llm = ScriptedBackend([])
+    window = app("app-warden-window-7.scope", "warden-window", own_scope=True)
+    wake = await Agent(llm).handle(
+        trigger("new_app", window.app_id), scene(AppTable(ts=T0, apps=[window]))
+    )
+    assert [(v.verdict, v.source) for v in wake.verdicts] == [("on", "rule")]
+    assert wake.trace is None and llm.requests == []
+
+
 def test_a_desktop_helper_name_on_a_game_is_still_judged() -> None:
     fake = app("pid-7", "polybar", is_game_likely=True, game_markers=["proton"])
     apps = AppTable(ts=T0, apps=[fake])
