@@ -428,3 +428,42 @@ def test_the_desktop_is_protected_and_the_apps_are_not(name):
             assert {procs[pid].name for pid in refused} <= {"bash", "zsh"}
         else:
             assert not refused, (app.name, refused)
+
+
+# --- more window managers, and lock screens (orchestrator follow-up) -----------------------
+
+
+@pytest.mark.parametrize(
+    "wm",
+    ["fvwm3", "spectrwm", "marco", "metacity", "enlightenment", "jwm", "xmonad-x86_64-linux",
+     "cinnamon", "dwl", "cosmic-comp", "wmaker", "pekwm", "cwm", "compiz"],
+)  # fmt: skip
+def test_more_window_managers_make_a_plain_login_count(wm: str) -> None:
+    """i3's session with another window manager in its place: still grouped, the window
+    manager still left out, and still protected by name in the session scope."""
+    procs = [
+        p.model_copy(update={"name": wm}) if p.pid == 1210 else p for p in startx_i3_with_flatpak()
+    ]
+    apps = group(procs)
+    grouped = {pid for app in apps for pid in app.pids}
+    assert 1210 not in grouped
+    assert by_pid(apps, 1340).app_id == "pid-1340"  # nvim in the terminal, as under i3
+    assert is_protected(next(p for p in procs if p.pid == 1210), uid=1000, self_pids=set())
+
+
+LOCKERS = ["i3lock", "xss-lock", "xautolock", "xidlehook", "slock", "xsecurelock",
+           "xscreensaver", "light-locker", "hyprlock", "hypridle", "i3nagbar", "i3bar"]  # fmt: skip
+
+
+@pytest.mark.parametrize("locker", LOCKERS)
+def test_a_lock_screen_on_a_plain_login_is_never_an_app(locker: str) -> None:
+    """Freezing or closing a lock screen would lock the user out of their own session."""
+    t0, s = I3_T0, I3_SESSION
+    procs = [
+        *[p for p in startx_i3_with_flatpak() if p.pid not in {1230, 1231}],
+        proc(1500, 1, locker, s, t0 + 400.0, locker),
+        proc(1501, 1500, "i3lock" if locker != "i3lock" else "sh", s, t0 + 400.1, "child"),
+    ]
+    grouped = {pid for app in group(procs) for pid in app.pids}
+    assert not grouped & {1500, 1501}
+    assert is_protected(next(p for p in procs if p.pid == 1500), uid=1000, self_pids=set())

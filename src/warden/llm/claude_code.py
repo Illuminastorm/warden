@@ -2,7 +2,8 @@
 
 For a machine that can't run a local model, and a user with no API budget: every call
 starts ``claude -p``, which uses the account Claude Code is logged in to, so there is no API
-key and no bill. The default is ``haiku`` at ``low`` effort: a wake takes about 5 s.
+key and no bill. The default is ``haiku`` at ``low`` effort: a judge wake took 2.3 s (p50) in
+the live run of 2026-12-03.
 
 Two ways in:
 

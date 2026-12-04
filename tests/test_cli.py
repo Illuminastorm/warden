@@ -285,6 +285,8 @@ def test_doctor_with_a_daemon_that_sees_no_focus(short_dir):
     assert 'session: "physics worksheet", 32 min left' in text
     assert "the daemon sees none" in text
     assert "extension not connected" in text
+    # a hint that works where Warden is a uv tool: the token's file, never the token itself
+    assert "browser-token" in text and "--show-token" not in text
 
 
 def test_doctor_reports_problems_without_crashing(short_dir):

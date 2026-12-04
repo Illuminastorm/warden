@@ -15,8 +15,8 @@ sit in scopes of their own. So a login session's scope that runs a desktop (a co
 window manager in ``DESKTOPS``) is grouped too, beside the app scopes, split by process
 tree. Left out of it: the session plumbing (X server, window manager, compositor, login
 shell), whatever the desktop runs under (``dbus-run-session sway``), and the desktop's own
-helpers (Sway's bar, wallpaper, swaynag, idle daemon and lock screen) with everything they
-run. A session scope with no desktop in it is never grouped: an ssh login, a tty with only
+helpers (a bar, wallpaper, nag dialog, idle daemon or lock screen: Sway's, i3's, X11's)
+with everything they run. A session scope with no desktop in it is never grouped: an ssh login, a tty with only
 a shell, or uwsm's leftovers (the login shell, uwsm and its ``systemctl --wait``), since
 uwsm runs the compositor as a service. An X server alone doesn't make a session count,
 because Warden must be able to name the window manager it keeps out.
@@ -98,6 +98,11 @@ DESKTOPS = frozenset({
     "awesome", "bspwm", "cage", "dwm", "fluxbox", "gnome-shell", "herbstluftwm", "Hyprland",
     "i3", "icewm", "kwin_wayland", "kwin_x11", "labwc", "mutter", "niri", "openbox", "qtile",
     "river", "sway", "wayfire", "weston", "xfwm4", "xmonad",
+    # less common ones: a session whose window manager isn't named here is left unsensed
+    "2bwm", "berry", "budgie-wm", "cinnamon", "compiz", "cosmic-comp", "ctwm", "cwm", "dwl",
+    "e16", "enlightenment", "evilwm", "fvwm", "fvwm3", "gala", "hikari", "jwm", "leftwm",
+    "marco", "metacity", "miracle-wm", "muffin", "pekwm", "ratpoison", "sawfish", "spectrwm",
+    "twm", "wmaker", "xmonad-x86_64-linux",
 })  # fmt: skip
 # What starts or runs a graphical session: never an app in a login session's scope.
 SESSION_PLUMBING = DESKTOPS | frozenset({
@@ -110,7 +115,11 @@ SESSION_PLUMBING = DESKTOPS | frozenset({
 # Parts of the desktop that the compositor, or its config, starts in a login session: a bar,
 # a wallpaper, a dialog, an idle daemon, a lock screen (acting on that would lock the user out).
 # In a login session's scope they, and all they run (a bar's status line), are never apps.
-SESSION_HELPERS = frozenset({"swaybar", "swaybg", "swayidle", "swaylock", "swaynag"})
+SESSION_HELPERS = frozenset({
+    "swaybar", "swaybg", "swayidle", "swaylock", "swaynag",
+    "hypridle", "hyprlock", "i3bar", "i3lock", "i3nagbar", "light-locker", "slock",
+    "xautolock", "xidlehook", "xscreensaver", "xsecurelock", "xss-lock",
+})  # fmt: skip
 # Launchers a name looks through when they start exactly one program.
 _WRAPPERS = SHELLS | {"env", "gtk-launch", "nohup", "setsid", "systemd-run", "uwsm", "uwsm-app"}
 
