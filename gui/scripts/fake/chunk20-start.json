@@ -1,0 +1,108 @@
+{
+  "status": {
+    "ok": true,
+    "value": {
+      "pid": 4242,
+      "now": 1796400000,
+      "dry_run": true,
+      "tick_s": 2,
+      "focus_adapter": "hyprland",
+      "browser": {
+        "listening": true,
+        "connected": 1
+      },
+      "model": {
+        "state": "ok",
+        "since": 1796399700,
+        "backend": "claude-code",
+        "fallback": "ollama",
+        "cause": null,
+        "reason": null,
+        "last_failure": null
+      },
+      "session": null
+    }
+  },
+  "compileProfile": {
+    "ok": true,
+    "value": {
+      "profile": {
+        "task": "physics worksheet",
+        "minutes": 45,
+        "allowed_apps": ["code", "zathura", "libreoffice"],
+        "allowed_domains": ["wikipedia.org", "khanacademy.org", "desmos.com"],
+        "keywords": ["momentum", "kinematics", "worksheet"],
+        "forbidden": ["steam", "discord", "youtube.com"]
+      },
+      "compiled": true,
+      "error": null
+    }
+  },
+  "start": {
+    "ok": true,
+    "value": {
+      "pid": 4242,
+      "now": 1796400000,
+      "dry_run": true,
+      "tick_s": 2,
+      "focus_adapter": "hyprland",
+      "browser": {
+        "listening": true,
+        "connected": 1
+      },
+      "model": {
+        "state": "ok",
+        "since": 1796399700,
+        "backend": "claude-code",
+        "fallback": "ollama",
+        "cause": null,
+        "reason": null,
+        "last_failure": null
+      },
+      "session": {
+        "id": "3f2a9c1e",
+        "task": "physics worksheet",
+        "minutes": 45,
+        "started_at": 1796399400,
+        "ends_at": 1796402100,
+        "remaining_s": 2100,
+        "focus_adapter": "hyprland",
+        "apps": 7,
+        "focused": {
+          "app_id": "app-foot-1234.scope",
+          "name": "foot",
+          "title": "~/physics"
+        },
+        "triggers": 9,
+        "offtask": ["app-discord-3110.scope", "app-steam-2001.scope"],
+        "frozen": ["app-steam-2001.scope"],
+        "strikes": {
+          "app-steam-2001.scope": 2,
+          "app-discord-3110.scope": 1
+        },
+        "overrides_used": 1,
+        "overrides_max": 3,
+        "overrides_left": 2,
+        "sensed_at": 1796399999,
+        "watching_since": 1796399400,
+        "names": {
+          "app-foot-1234.scope": "foot",
+          "app-steam-2001.scope": "steam",
+          "app-discord-3110.scope": "discord",
+          "app-code-4410.scope": "code",
+          "app-chromium-46469.scope": "chromium",
+          "app-obs-5120.scope": "obs",
+          "www.youtube.com": "www.youtube.com"
+        },
+        "blocked": [],
+        "passes": [
+          {
+            "key": "www.youtube.com",
+            "name": "www.youtube.com",
+            "until": 1796400600
+          }
+        ]
+      }
+    }
+  }
+}

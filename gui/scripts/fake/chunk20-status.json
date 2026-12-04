@@ -1,0 +1,223 @@
+{
+  "status": {
+    "ok": true,
+    "value": {
+      "pid": 4242,
+      "now": 1796400000,
+      "dry_run": true,
+      "tick_s": 2,
+      "focus_adapter": "hyprland",
+      "browser": {
+        "listening": true,
+        "connected": 1
+      },
+      "model": {
+        "state": "ok",
+        "since": 1796399700,
+        "backend": "claude-code",
+        "fallback": "ollama",
+        "cause": null,
+        "reason": null,
+        "last_failure": null
+      },
+      "session": {
+        "id": "3f2a9c1e",
+        "task": "physics worksheet",
+        "minutes": 45,
+        "started_at": 1796399400,
+        "ends_at": 1796402100,
+        "remaining_s": 2100,
+        "focus_adapter": "hyprland",
+        "apps": 7,
+        "focused": {
+          "app_id": "app-foot-1234.scope",
+          "name": "foot",
+          "title": "~/physics"
+        },
+        "triggers": 9,
+        "offtask": ["app-discord-3110.scope", "app-steam-2001.scope"],
+        "frozen": ["app-steam-2001.scope"],
+        "strikes": {
+          "app-steam-2001.scope": 2,
+          "app-discord-3110.scope": 1
+        },
+        "overrides_used": 1,
+        "overrides_max": 3,
+        "overrides_left": 2,
+        "sensed_at": 1796399999,
+        "watching_since": 1796399400,
+        "names": {
+          "app-foot-1234.scope": "foot",
+          "app-steam-2001.scope": "steam",
+          "app-discord-3110.scope": "discord",
+          "app-code-4410.scope": "code",
+          "app-chromium-46469.scope": "chromium",
+          "app-obs-5120.scope": "obs",
+          "www.youtube.com": "www.youtube.com"
+        },
+        "blocked": [
+          {
+            "key": "app-discord-3110.scope",
+            "name": "discord",
+            "status": "off-task",
+            "strikes": 1
+          },
+          {
+            "key": "app-steam-2001.scope",
+            "name": "steam",
+            "status": "frozen",
+            "strikes": 2
+          }
+        ],
+        "passes": [
+          {
+            "key": "www.youtube.com",
+            "name": "www.youtube.com",
+            "until": 1796400600
+          }
+        ]
+      }
+    }
+  },
+  "apps": {
+    "ok": true,
+    "value": {
+      "sensed_at": 1796399999,
+      "apps": [
+        {
+          "key": "app-foot-1234.scope",
+          "kind": "app",
+          "name": "foot",
+          "focused": true,
+          "title": "~/physics",
+          "cpu_pct": 1.0,
+          "gpu_pct": null,
+          "rss_mb": 80.0,
+          "is_game_likely": false,
+          "verdict": "on",
+          "source": "rule",
+          "reason": "a terminal",
+          "offtask_since": null,
+          "strikes": 0,
+          "rung": null,
+          "frozen": false,
+          "pass_until": null
+        },
+        {
+          "key": "app-chromium-46469.scope",
+          "kind": "app",
+          "name": "chromium",
+          "focused": false,
+          "title": null,
+          "cpu_pct": 6.2,
+          "gpu_pct": null,
+          "rss_mb": 980.0,
+          "is_game_likely": false,
+          "verdict": "on",
+          "source": "rule",
+          "reason": "a browser",
+          "offtask_since": null,
+          "strikes": 0,
+          "rung": null,
+          "frozen": false,
+          "pass_until": null
+        },
+        {
+          "key": "www.youtube.com",
+          "kind": "site",
+          "name": "www.youtube.com",
+          "focused": false,
+          "title": "Lecture 4: momentum",
+          "cpu_pct": null,
+          "gpu_pct": null,
+          "rss_mb": null,
+          "is_game_likely": false,
+          "verdict": "off",
+          "source": "agent",
+          "reason": "video site, not part of the worksheet",
+          "offtask_since": 1796399700,
+          "strikes": 0,
+          "rung": "notify",
+          "frozen": false,
+          "pass_until": 1796400600
+        },
+        {
+          "key": "app-code-4410.scope",
+          "kind": "app",
+          "name": "code",
+          "focused": false,
+          "title": null,
+          "cpu_pct": 1.0,
+          "gpu_pct": null,
+          "rss_mb": 80.0,
+          "is_game_likely": false,
+          "verdict": "on",
+          "source": "profile",
+          "reason": "in the task profile's allowed apps",
+          "offtask_since": null,
+          "strikes": 0,
+          "rung": null,
+          "frozen": false,
+          "pass_until": null
+        },
+        {
+          "key": "app-steam-2001.scope",
+          "kind": "app",
+          "name": "steam",
+          "focused": false,
+          "title": null,
+          "cpu_pct": 1.0,
+          "gpu_pct": null,
+          "rss_mb": 412.0,
+          "is_game_likely": false,
+          "verdict": "off",
+          "source": "profile",
+          "reason": "forbidden in this task's profile",
+          "offtask_since": 1796399580,
+          "strikes": 2,
+          "rung": "freeze",
+          "frozen": true,
+          "pass_until": null
+        },
+        {
+          "key": "app-obs-5120.scope",
+          "kind": "app",
+          "name": "obs",
+          "focused": false,
+          "title": null,
+          "cpu_pct": 12.0,
+          "gpu_pct": null,
+          "rss_mb": 80.0,
+          "is_game_likely": false,
+          "verdict": null,
+          "source": null,
+          "reason": null,
+          "offtask_since": null,
+          "strikes": 0,
+          "rung": null,
+          "frozen": false,
+          "pass_until": null
+        },
+        {
+          "key": "app-discord-3110.scope",
+          "kind": "app",
+          "name": "discord",
+          "focused": false,
+          "title": null,
+          "cpu_pct": 1.0,
+          "gpu_pct": null,
+          "rss_mb": 530.0,
+          "is_game_likely": false,
+          "verdict": "off",
+          "source": "agent",
+          "reason": "chat app, nothing to do with the worksheet",
+          "offtask_since": 1796399905,
+          "strikes": 1,
+          "rung": "notify",
+          "frozen": false,
+          "pass_until": null
+        }
+      ]
+    }
+  }
+}
