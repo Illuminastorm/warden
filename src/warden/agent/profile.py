@@ -262,7 +262,9 @@ def _looks_like_domain(text: str) -> bool:
 
 
 # Programs a model may neither allow nor forbid, by app_key: browsers (judged by their tab's
-# site), terminals (judged by the program they show), the desktop shell and Warden itself.
+# site), terminals (judged by the program they show), the desktop shell and Warden itself
+# (its window names itself "warden-window", gui/src/main/index.ts: the window used to ask for
+# a pass must never be judged off-task and frozen).
 # The agent's cheap path settles each one "on" without the model. The desktop's helpers (a
 # bar, its status line, a panel, a notification daemon, a compositor) are here because on X11
 # without app scopes (startx, a plain i3 login) each one is sensed as an app of its own.
@@ -274,7 +276,7 @@ SHELL_APPS = frozenset(
         "floorp", "qutebrowser", "microsoft-edge", "msedge",
         "foot", "footclient", "kitty", "alacritty", "ghostty", "wezterm", "konsole",
         "gnome-terminal", "kgx", "xterm", "urxvt", "terminator", "tilix",
-        "warden", "hyprland", "sway", "waybar", "mako", "gnome-shell", "kwin", "plasmashell",
+        "warden", "warden-window", "hyprland", "sway", "waybar", "mako", "gnome-shell", "kwin", "plasmashell",
         "i3bar", "i3status", "polybar", "dunst", "picom", "xfce4-panel", "xfce4-notifyd",
         "lxpanel", "tint2",
         # lock screens and idle daemons: acting on one would lock the user out

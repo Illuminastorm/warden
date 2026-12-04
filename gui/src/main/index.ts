@@ -53,6 +53,10 @@ async function screenshot(win: BrowserWindow, file: string): Promise<void> {
   app.quit();
 }
 
+// Warden's judge settles "warden-window" on-task by rule (SHELL_APPS in
+// src/warden/agent/profile.py): the window the user asks for a pass in is never judged,
+// nudged or frozen. Under Electron's own name, "electron", it would be judged like any app.
+process.title = "warden-window";
 Menu.setApplicationMenu(null);
 void app.whenReady().then(() => {
   const fake = process.env.WARDEN_GUI_FAKE;
