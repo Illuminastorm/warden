@@ -7,12 +7,16 @@
     warden status [--json|--waybar [--plain]]
     warden doctor                    what works on this desktop, and what doesn't
     warden record [DIR] [--session ID]   dump a session as a replayable recording
+    warden explain 10:42 [--window 60s] [--app NAME] [--session ID] [--json]
+                                     what Warden did around a moment, and why
+    warden summary [--date YYYY-MM-DD | --session ID] [--json]   a day at a glance
     warden thaw-all                  thaw everything Warden froze (the unit's ExecStopPost)
 
-Every command but ``daemon``, ``doctor`` and ``record`` talks to the daemon over the
-control socket (``warden.control``). ``status --waybar`` always prints one JSON line for a
-Waybar ``custom`` module (``return-type: json``), "Warden off" when the daemon is down;
-``--plain`` leaves out Pango markup, for omarchy-shell (``warden.status``, docs/waybar.md).
+Every command but ``daemon``, ``doctor``, ``record``, ``explain`` and ``summary`` talks to
+the daemon over the control socket (``warden.control``). ``status --waybar`` always prints
+one JSON line for a Waybar ``custom`` module (``return-type: json``), "Warden off" when the
+daemon is down; ``--plain`` leaves out Pango markup, for omarchy-shell (``warden.status``,
+docs/waybar.md).
 
 ``start`` first compiles the task profile (Chunk 12, ``warden.agent.profile``) with the
 model in ``[llm]`` and shows it; at a terminal it then asks whether to start with it, edit
@@ -27,6 +31,10 @@ blocked app (or name it), say why you need it, and the model grants a pass, deni
 the session (after you confirm). The daemon runs the model and holds the limits; ``/end``
 ends the session at any point, with no model. If the model can't be reached, it offers a
 short fallback pass on your own words. docs/override.md has a Hyprland keybind for it.
+
+``explain`` and ``summary`` (Chunk 18, ``warden.explain`` and ``warden.summary``) read the
+log straight from the database, opened read-only, so they work whether the daemon runs or
+not, and never ask a model.
 """
 
 import argparse
@@ -168,6 +176,38 @@ def _parser() -> argparse.ArgumentParser:
     record.add_argument("dir", nargs="?", type=Path, help="a new or empty directory")
     record.add_argument("--session", help="session id or its first characters (default: last)")
     record.set_defaults(run=cmd_record)
+
+    explain = sub.add_parser(
+        "explain", help="what Warden did around a moment, and why: warden explain 10:42"
+    )
+    explain.add_argument(
+        "when",
+        nargs="*",
+        metavar="TIME",
+        help="HH:MM, HH:MM:SS or YYYY-MM-DD HH:MM[:SS], local time: today's, or the last "
+        "session's at that time of day",
+    )
+    explain.add_argument(
+        "--window",
+        type=_window_arg,
+        default=60.0,
+        help="how far either side of the time to look: 60s, 2m, 1m30s (default 60s)",
+    )
+    explain.add_argument("--app", help="only what concerns this app or site (any part of its name)")
+    explain.add_argument(
+        "--session", help="session id or its first characters (without a time: all of it)"
+    )
+    explain.add_argument("--json", action="store_true", help="the explanation as JSON")
+    explain.set_defaults(run=cmd_explain)
+
+    summary = sub.add_parser(
+        "summary", help="a day's sessions: time on task, distractions, overrides"
+    )
+    which = summary.add_mutually_exclusive_group()
+    which.add_argument("--date", help="the day, YYYY-MM-DD (default: today)")
+    which.add_argument("--session", help="one session: its id or first characters")
+    summary.add_argument("--json", action="store_true", help="the summary as JSON")
+    summary.set_defaults(run=cmd_summary)
 
     thaw = sub.add_parser("thaw-all", help="thaw everything Warden froze")
     thaw.set_defaults(run=cmd_thaw_all)
@@ -929,6 +969,180 @@ def cmd_record(args: argparse.Namespace, socket_path: Path) -> int:
         f"{len(recording.snapshots)} snapshots, {len(recording.events)} events."
     )
     print("It holds window and tab titles: read it before sharing or committing it.")
+    return 0
+
+
+# --- explain / summary (Chunk 18) -----------------------------------------------------------
+
+
+class _NoHistory(Exception):
+    """What the user sees instead of an explanation or a summary, and the exit code."""
+
+    def __init__(self, message: str, code: int = 1) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _clock() -> float:
+    return time.time()
+
+
+def _window_arg(text: str) -> float:
+    from warden.explain import parse_window
+
+    try:
+        return parse_window(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from e
+
+
+@contextlib.contextmanager
+def _history() -> Iterator[Any]:
+    """The store, opened read-only; ``_NoHistory`` when there is none to read."""
+    from warden.store import Store, StoreError, default_db_path
+
+    path = default_db_path()
+    if not path.exists():
+        raise _NoHistory(
+            f"No history yet: Warden hasn't logged anything ({path} doesn't exist). "
+            "Start a session with `warden start`."
+        )
+    try:
+        store = Store(path, read_only=True)
+    except StoreError as e:
+        raise _NoHistory(f"warden: {e}") from e
+    with store:
+        yield store
+
+
+def _sessions(store: Any, prefix: str | None) -> list[Any]:
+    """Every session, or the one ``prefix`` names; ``_NoHistory`` when there is none."""
+    from warden.explain import match_session
+
+    records = store.sessions()
+    if not records:
+        raise _NoHistory("No sessions logged yet: start one with `warden start`.")
+    if prefix is None:
+        return records
+    try:
+        return [match_session(records, prefix)]
+    except LookupError as e:
+        raise _NoHistory(f"warden: {e}") from e
+
+
+def _logs(store: Any, records: Sequence[Any]) -> list[Any]:
+    found = (store.session_log(r.state.session_id) for r in records)
+    return [log for log in found if log is not None]
+
+
+def _stale_s(config_path: Path | None) -> float:
+    """How long an app table vouches for what was running: a few of the daemon's logging
+    intervals, and at least ``explain.STALE_S``."""
+    from warden.explain import STALE_S
+
+    try:
+        daemon = load_config(config_path).daemon
+    except ConfigError:
+        return STALE_S
+    return max(STALE_S, 3 * daemon.snapshot_every_s, 3 * daemon.tick_s)
+
+
+def _read_history[T](read: Callable[[Any], T]) -> T:
+    """``read(store)`` on the store opened read-only; ``_NoHistory`` for a store that is
+    missing, empty or unreadable."""
+    import sqlite3
+
+    from pydantic import ValidationError
+
+    from warden.store import StoreError, default_db_path
+
+    try:
+        with _history() as store:
+            return read(store)
+    except (sqlite3.Error, StoreError, ValidationError) as e:
+        raise _NoHistory(f"warden: can't read the history in {default_db_path()} ({e})") from e
+
+
+def _print_json(result: Any) -> None:
+    # ensure_ascii: every control or non-ASCII character in a title is escaped, never sent
+    # raw to the terminal.
+    print(json.dumps(result.model_dump(mode="json"), ensure_ascii=True, indent=2))
+
+
+def cmd_explain(args: argparse.Namespace, socket_path: Path) -> int:
+    from warden.explain import (
+        explain,
+        format_explanation,
+        resolve_time,
+        session_end,
+        sessions_near,
+    )
+
+    when = " ".join(args.when).strip()
+    if not when and args.session is None:
+        print(
+            "warden: when? Give a time: `warden explain 10:42` (or a session: --session ID)",
+            file=sys.stderr,
+        )
+        return 2
+    now = _clock()
+
+    def read(store: Any) -> tuple[list[Any], float | None, float, float]:
+        records = _sessions(store, args.session)
+        at: float | None = None
+        if when:
+            try:
+                at = resolve_time(when, records, now=now, window_s=args.window)
+            except ValueError as e:
+                raise _NoHistory(f"warden: {e}", 2) from e
+            since, until = at - args.window, at + args.window
+        else:  # --session alone: all of it
+            since, until = records[0].state.started_at, session_end(records[0], now)
+        return _logs(store, sessions_near(records, since, until, now=now)), at, since, until
+
+    try:
+        logs, at, since, until = _read_history(read)
+    except _NoHistory as e:
+        print(e, file=sys.stderr)
+        return e.code
+    result = explain(
+        logs, since=since, until=until, at=at, app=args.app, now=now, stale_s=_stale_s(args.config)
+    )
+    if args.json:
+        _print_json(result)
+    else:
+        print(format_explanation(result))
+    return 0
+
+
+def cmd_summary(args: argparse.Namespace, socket_path: Path) -> int:
+    from warden.explain import local_date
+    from warden.summary import format_summary, parse_date, sessions_on, summarize
+
+    now = _clock()
+    day = None
+    if args.session is None:
+        try:
+            day = parse_date(args.date) if args.date else local_date(now, None)
+        except ValueError as e:
+            print(f"warden: {e}", file=sys.stderr)
+            return 2
+
+    def read(store: Any) -> list[Any]:
+        records = _sessions(store, args.session)
+        chosen = records if day is None else sessions_on(records, day, now=now)
+        return _logs(store, chosen)
+
+    try:
+        logs = _read_history(read)
+    except _NoHistory as e:
+        print(e, file=sys.stderr)
+        return e.code
+    result = summarize(logs, now=now, day=day, stale_s=_stale_s(args.config))
+    if args.json:
+        _print_json(result)
+    else:
+        print(format_summary(result))
     return 0
 
 

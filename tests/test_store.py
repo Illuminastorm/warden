@@ -38,6 +38,7 @@ from warden.store import (
     default_db_path,
     load_recording,
 )
+from warden.store import SessionLog as StoredSessionLog
 
 T0 = 1_796_169_600.25  # 2026-12-02T00:00:00.25Z
 SID = "2026-12-02-physics"
@@ -665,3 +666,79 @@ def test_checkpoint_c_query_lists_the_latest_triggers(tmp_path):
         ("focus_change", CHROMIUM, T0 + 3),
         ("session_start", None, T0 + 1),
     ]
+
+
+# --- Chunk 18: reading the log back, read-only ------------------------------------------------
+
+
+def test_a_read_only_store_reads_what_a_writer_logged(tmp_path):
+    path = tmp_path / "warden.db"
+    with Store(path) as writer:
+        log_everything(writer, FAKE)
+        with Store(path, read_only=True) as reader:
+            assert reader.session(SID) == SessionRecord(state=FAKE.latest, ended_at=FAKE.ended_at)
+            assert reader.traces(SID) == FAKE.traces
+            writer.log_trigger(SID, periodic(T0 + 601))  # the daemon goes on logging meanwhile
+            assert reader.triggers(SID)[-1] == periodic(T0 + 601)
+
+
+def test_a_read_only_store_writes_nothing(tmp_path):
+    path = tmp_path / "warden.db"
+    with Store(path) as writer:
+        writer.log_session(START)
+    with Store(path, read_only=True) as reader:
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            reader.log_trigger(SID, periodic(T0 + 5))
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            reader.end_session(SID, ts=T0 + 10)
+    with Store(path) as store:
+        assert store.triggers(SID) == []
+        assert store.session(SID) == SessionRecord(state=START, ended_at=None)
+
+
+def test_a_read_only_store_never_creates_the_file(tmp_path):
+    path = tmp_path / "nothing" / "warden.db"
+    with pytest.raises(StoreError, match="can't read"):
+        Store(path, read_only=True)
+    assert not path.parent.exists()
+
+
+def test_a_read_only_store_refuses_an_empty_or_foreign_file(tmp_path):
+    empty = tmp_path / "empty.db"
+    empty.touch()
+    with pytest.raises(StoreError, match="no Warden data"):
+        Store(empty, read_only=True)
+    assert empty.stat().st_size == 0
+    newer = tmp_path / "newer.db"
+    Store(newer).close()
+    conn = sqlite3.connect(newer)
+    conn.execute("PRAGMA user_version = 2")
+    conn.close()
+    with pytest.raises(StoreError, match="version 2"):
+        Store(newer, read_only=True)
+    junk = tmp_path / "junk.db"
+    junk.write_text("not a database at all, just some text that is long enough " * 20)
+    with pytest.raises(StoreError, match="can't read"):
+        Store(junk, read_only=True)
+
+
+def test_session_log_holds_everything_one_session_logged(tmp_path):
+    path = tmp_path / "warden.db"
+    with Store(path) as store:
+        log_everything(store, FAKE)
+        other = START.model_copy(update={"session_id": "other", "started_at": T0 + 5000})
+        store.log_session(other)
+        store.log_trigger("other", periodic(T0 + 5001))
+    with Store(path, read_only=True) as store:
+        log = store.session_log(SID)
+        assert store.session_log("nope") is None
+    assert log == StoredSessionLog(
+        session=SessionRecord(state=FAKE.latest, ended_at=FAKE.ended_at),
+        snapshots=FAKE.snapshots,
+        events=FAKE.events,
+        triggers=FAKE.triggers,
+        verdicts=FAKE.verdicts,
+        actions=FAKE.actions,
+        overrides=FAKE.overrides,
+        traces=FAKE.traces,
+    )
