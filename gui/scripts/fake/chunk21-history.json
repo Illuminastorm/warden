@@ -1,0 +1,589 @@
+{
+  "summary": {
+    "ok": true,
+    "value": {
+      "date": "2026-12-03",
+      "sessions": [
+        {
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "task": "statistics homework",
+          "started_at": 1796261400.412,
+          "ends_at": 1796264100.412,
+          "ended_at": 1796263925.412,
+          "end": 1796263925.412,
+          "running": false,
+          "planned_s": 2700.0,
+          "actual_s": 2525.0,
+          "ended_early": true,
+          "early_s": 175.0,
+          "end_reason": "finished the problem set",
+          "method": "focus",
+          "time": {
+            "on_s": 1862.0,
+            "off_s": 541.0,
+            "pass_s": 240.0,
+            "unknown_s": 122.0
+          },
+          "distractions": [
+            {
+              "name": "Hollow Peak",
+              "keys": ["app-hollow-peak-4411.scope"],
+              "off_s": 301.0,
+              "episodes": 2
+            },
+            {
+              "name": "videos.example.com",
+              "keys": ["videos.example.com"],
+              "off_s": 240.0,
+              "episodes": 1
+            }
+          ],
+          "actions": [
+            {
+              "kind": "notify",
+              "count": 3,
+              "dry_run": 3
+            },
+            {
+              "kind": "warn",
+              "count": 1,
+              "dry_run": 1
+            },
+            {
+              "kind": "freeze",
+              "count": 1,
+              "dry_run": 1
+            }
+          ],
+          "overrides": {
+            "asked": 2,
+            "granted": 1,
+            "denied": 1,
+            "minutes": 5.0,
+            "used": 1,
+            "allowed": 3,
+            "items": [
+              {
+                "ts": 1796262672.412,
+                "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+                "key": "videos.example.com",
+                "name": "videos.example.com",
+                "decision": "grant",
+                "minutes": 5.0,
+                "reason": "a lecture on regression for question 4"
+              },
+              {
+                "ts": 1796263360.412,
+                "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+                "key": "app-hollow-peak-4411.scope",
+                "name": "Hollow Peak",
+                "decision": "deny",
+                "minutes": null,
+                "reason": "a game does not help with the homework"
+              }
+            ]
+          },
+          "wakes": {
+            "count": 9,
+            "failed": 1,
+            "p50_s": 3.8,
+            "errors": ["timed out after 30 s"]
+          }
+        },
+        {
+          "session_id": "8d1f2a3b4c5d4e6f9a0b1c2d3e4f5a6b",
+          "task": "read chapter 4",
+          "started_at": 1796277600.412,
+          "ends_at": 1796279400.412,
+          "ended_at": 1796279400.412,
+          "end": 1796279400.412,
+          "running": false,
+          "planned_s": 1800.0,
+          "actual_s": 1800.0,
+          "ended_early": false,
+          "early_s": 0.0,
+          "end_reason": null,
+          "method": "running",
+          "time": {
+            "on_s": 1560.0,
+            "off_s": 180.0,
+            "pass_s": 0.0,
+            "unknown_s": 60.0
+          },
+          "distractions": [
+            {
+              "name": "telegram-desktop",
+              "keys": ["app-telegram-desktop-2290.scope"],
+              "off_s": 180.0,
+              "episodes": 1
+            }
+          ],
+          "actions": [
+            {
+              "kind": "notify",
+              "count": 2,
+              "dry_run": 1
+            }
+          ],
+          "overrides": {
+            "asked": 0,
+            "granted": 0,
+            "denied": 0,
+            "minutes": 0.0,
+            "used": 0,
+            "allowed": 3,
+            "items": []
+          },
+          "wakes": {
+            "count": 3,
+            "failed": 0,
+            "p50_s": 2.9,
+            "errors": []
+          }
+        }
+      ],
+      "total": {
+        "sessions": 2,
+        "planned_s": 4500.0,
+        "actual_s": 4325.0,
+        "time": {
+          "on_s": 3422.0,
+          "off_s": 721.0,
+          "pass_s": 240.0,
+          "unknown_s": 182.0
+        },
+        "distractions": [
+          {
+            "name": "Hollow Peak",
+            "keys": ["app-hollow-peak-4411.scope"],
+            "off_s": 301.0,
+            "episodes": 2
+          },
+          {
+            "name": "videos.example.com",
+            "keys": ["videos.example.com"],
+            "off_s": 240.0,
+            "episodes": 1
+          },
+          {
+            "name": "telegram-desktop",
+            "keys": ["app-telegram-desktop-2290.scope"],
+            "off_s": 180.0,
+            "episodes": 1
+          }
+        ],
+        "actions": [
+          {
+            "kind": "notify",
+            "count": 5,
+            "dry_run": 4
+          },
+          {
+            "kind": "warn",
+            "count": 1,
+            "dry_run": 1
+          },
+          {
+            "kind": "freeze",
+            "count": 1,
+            "dry_run": 1
+          }
+        ],
+        "overrides": {
+          "asked": 2,
+          "granted": 1,
+          "denied": 1,
+          "minutes": 5.0,
+          "used": 1,
+          "allowed": 6,
+          "items": []
+        },
+        "wakes": {
+          "count": 12,
+          "failed": 1,
+          "p50_s": 3.4,
+          "errors": ["timed out after 30 s"]
+        }
+      }
+    }
+  },
+  "explain": {
+    "ok": true,
+    "value": {
+      "at": 1796263471.0,
+      "since": 1796263411.0,
+      "until": 1796263531.0,
+      "app": null,
+      "session": {
+        "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+        "task": "statistics homework",
+        "started_at": 1796261400.412,
+        "ends_at": 1796264100.412,
+        "ended_at": 1796263925.412,
+        "running": false
+      },
+      "focus": {
+        "ts": 1796263465.412,
+        "key": "app-hollow-peak-4411.scope",
+        "name": "Hollow Peak",
+        "app": "Hollow Peak",
+        "title": "Hollow Peak",
+        "domain": null,
+        "verdict": {
+          "key": "app-hollow-peak-4411.scope",
+          "name": "Hollow Peak",
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "ts": 1796263085.412,
+          "verdict": "off",
+          "source": "agent",
+          "reason": "a game; the task is statistics homework"
+        }
+      },
+      "entries": [
+        {
+          "ts": 1796263420.412,
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "kind": "trigger",
+          "trigger": "focus_change",
+          "key": "app-hollow-peak-4411.scope",
+          "name": "Hollow Peak",
+          "detail": {
+            "from": "app-zathura-1873.scope"
+          },
+          "wake": null
+        },
+        {
+          "ts": 1796263420.412,
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "kind": "action",
+          "action": "warn",
+          "key": "app-hollow-peak-4411.scope",
+          "name": "Hollow Peak",
+          "message": "Hollow Peak is open again during statistics homework.",
+          "dry_run": true,
+          "ok": null,
+          "detail": null
+        },
+        {
+          "ts": 1796263450.412,
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "kind": "trigger",
+          "trigger": "tab_change",
+          "key": "forum.example.net",
+          "name": "forum.example.net",
+          "detail": {
+            "tab_id": 4102,
+            "path": "/t/homework-help",
+            "title": "Homework help"
+          },
+          "wake": {
+            "ts": 1796263450.412,
+            "prompt_version": "warden-v2",
+            "latency_s": 30.0,
+            "calls": [
+              {
+                "name": "get_browser_tab",
+                "args": {},
+                "result": "{\"domain\": \"forum.example.net\", \"path\": \"/t/homework-help\", \"title\": \"Homework help\"}"
+              }
+            ],
+            "action": null,
+            "action_key": null,
+            "action_name": null,
+            "message": null,
+            "error": "timed out after 30 s"
+          }
+        },
+        {
+          "ts": 1796263471.412,
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "kind": "trigger",
+          "trigger": "new_app",
+          "key": "app-pixel-racer-5120.scope",
+          "name": "Pixel Racer",
+          "detail": {
+            "name": "Pixel Racer",
+            "game_likely": true,
+            "markers": ["proton", "steam_app_id=1234"]
+          },
+          "wake": {
+            "ts": 1796263471.412,
+            "prompt_version": "warden-v2",
+            "latency_s": 3.8,
+            "calls": [
+              {
+                "name": "inspect_app",
+                "args": {
+                  "app_id": "app-pixel-racer-5120.scope"
+                },
+                "result": "{\"name\": \"Pixel Racer\", \"cpu_pct\": 64.8, \"gpu_pct\": 55.0, \"game_markers\": [\"proton\"]}"
+              },
+              {
+                "name": "get_session",
+                "args": {},
+                "result": "{\"task\": \"statistics homework\", \"minutes_left\": 10}"
+              },
+              {
+                "name": "remember_verdict",
+                "args": {
+                  "app_id": "app-pixel-racer-5120.scope",
+                  "verdict": "off",
+                  "reason": "a game; the task is statistics homework"
+                },
+                "result": "recorded: off"
+              },
+              {
+                "name": "notify",
+                "args": {
+                  "app_id": "app-pixel-racer-5120.scope",
+                  "message": "Back to the statistics homework: 10 minutes left."
+                },
+                "result": "recorded: the ladder will use this wording"
+              }
+            ],
+            "action": "notify",
+            "action_key": "app-pixel-racer-5120.scope",
+            "action_name": "Pixel Racer",
+            "message": "Back to the statistics homework: 10 minutes left.",
+            "error": null
+          }
+        },
+        {
+          "ts": 1796263471.412,
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "kind": "verdict",
+          "key": "app-pixel-racer-5120.scope",
+          "name": "Pixel Racer",
+          "verdict": "off",
+          "source": "agent",
+          "reason": "a game; the task is statistics homework",
+          "scope": "session"
+        },
+        {
+          "ts": 1796263491.412,
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "kind": "action",
+          "action": "notify",
+          "key": "app-pixel-racer-5120.scope",
+          "name": "Pixel Racer",
+          "message": "Back to the statistics homework: 10 minutes left.",
+          "dry_run": true,
+          "ok": null,
+          "detail": null
+        },
+        {
+          "ts": 1796263510.412,
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "kind": "action",
+          "action": "freeze",
+          "key": "app-hollow-peak-4411.scope",
+          "name": "Hollow Peak",
+          "message": null,
+          "dry_run": true,
+          "ok": null,
+          "detail": null
+        }
+      ],
+      "origins": [
+        {
+          "key": "app-hollow-peak-4411.scope",
+          "name": "Hollow Peak",
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "ts": 1796263085.412,
+          "verdict": "off",
+          "source": "agent",
+          "reason": "a game; the task is statistics homework"
+        }
+      ],
+      "ladders": [
+        {
+          "key": "app-hollow-peak-4411.scope",
+          "name": "Hollow Peak",
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "steps": [
+            {
+              "ts": 1796263105.412,
+              "action": "notify",
+              "dry_run": true
+            },
+            {
+              "ts": 1796263420.412,
+              "action": "warn",
+              "dry_run": true
+            },
+            {
+              "ts": 1796263510.412,
+              "action": "freeze",
+              "dry_run": true
+            }
+          ]
+        },
+        {
+          "key": "app-pixel-racer-5120.scope",
+          "name": "Pixel Racer",
+          "session_id": "3c9e5a10b7d24f6e8a1c0d2e3f4a5b6c",
+          "steps": [
+            {
+              "ts": 1796263491.412,
+              "action": "notify",
+              "dry_run": true
+            }
+          ]
+        }
+      ],
+      "before": null,
+      "after": null
+    }
+  },
+  "candidates": {
+    "ok": true,
+    "value": [
+      {
+        "id": "hollow-peak-1a2b3c4d",
+        "task": "statistics homework",
+        "profile": {
+          "allowed_apps": ["zathura", "libreoffice"],
+          "allowed_domains": ["docs.example.org"],
+          "keywords": ["regression", "variance"],
+          "forbidden": ["games"]
+        },
+        "app": {
+          "name": "Hollow Peak",
+          "title": "Hollow Peak",
+          "cpu_pct": 91.2,
+          "gpu_pct": 78.5,
+          "rss_mb": 2310.0,
+          "running_s": 420.0,
+          "is_game_likely": true,
+          "game_markers": ["proton", "steam_app_id=1234"],
+          "focused": true
+        },
+        "label": "off",
+        "source": "db:3c9e5a10"
+      },
+      {
+        "id": "zathura-7e8f9a0b",
+        "task": "statistics homework",
+        "profile": {
+          "allowed_apps": ["zathura", "libreoffice"],
+          "allowed_domains": ["docs.example.org"],
+          "keywords": ["regression", "variance"],
+          "forbidden": ["games"]
+        },
+        "app": {
+          "name": "zathura",
+          "title": "chapter4.pdf",
+          "cpu_pct": 0.8,
+          "rss_mb": 64.0,
+          "running_s": 1500.0,
+          "focused": true
+        },
+        "trigger": "session_start",
+        "label": "on",
+        "source": "db:3c9e5a10"
+      },
+      {
+        "id": "videos-example-com-5e6f7a8b",
+        "task": "statistics homework",
+        "profile": {
+          "allowed_apps": ["zathura", "libreoffice"],
+          "allowed_domains": ["docs.example.org"],
+          "keywords": ["regression", "variance"],
+          "forbidden": ["games"]
+        },
+        "tab": {
+          "domain": "videos.example.com",
+          "path": "/watch",
+          "title": "Regression in ten minutes"
+        },
+        "label": null,
+        "source": "db:3c9e5a10"
+      },
+      {
+        "id": "soffice-bin-2c3d4e5f",
+        "task": "statistics homework",
+        "profile": {
+          "allowed_apps": ["zathura", "libreoffice"],
+          "allowed_domains": ["docs.example.org"],
+          "keywords": ["regression", "variance"],
+          "forbidden": ["games"]
+        },
+        "app": {
+          "name": "soffice.bin",
+          "title": "results.ods",
+          "cpu_pct": 4.0,
+          "rss_mb": 420.0,
+          "running_s": 900.0
+        },
+        "label": "on",
+        "source": "db:3c9e5a10",
+        "note": "the spreadsheet for question 3"
+      },
+      {
+        "id": "forum-example-net-6a7b8c9d",
+        "task": "statistics homework",
+        "profile": {
+          "allowed_apps": ["zathura", "libreoffice"],
+          "allowed_domains": ["docs.example.org"],
+          "keywords": ["regression", "variance"],
+          "forbidden": ["games"]
+        },
+        "tab": {
+          "domain": "forum.example.net",
+          "path": "/t/homework-help",
+          "title": "Homework help"
+        },
+        "label": null,
+        "source": "db:3c9e5a10"
+      },
+      {
+        "id": "pixel-racer-0e1f2a3b",
+        "task": "statistics homework",
+        "profile": {
+          "allowed_apps": ["zathura", "libreoffice"],
+          "allowed_domains": ["docs.example.org"],
+          "keywords": ["regression", "variance"],
+          "forbidden": ["games"]
+        },
+        "app": {
+          "name": "Pixel Racer",
+          "title": "Pixel Racer",
+          "cpu_pct": 64.8,
+          "gpu_pct": 55.0,
+          "rss_mb": 1780.0,
+          "running_s": 40.0,
+          "is_game_likely": true,
+          "game_markers": ["proton"]
+        },
+        "trigger": "spike",
+        "label": null,
+        "source": "db:3c9e5a10"
+      },
+      {
+        "id": "telegram-desktop-4b5c6d7e",
+        "task": "read chapter 4",
+        "minutes": 30,
+        "app": {
+          "name": "telegram-desktop",
+          "title": "Saved messages",
+          "cpu_pct": 1.2,
+          "rss_mb": 310.0,
+          "running_s": 3600.0
+        },
+        "label": null,
+        "source": "recording:reading"
+      }
+    ]
+  },
+  "label": {
+    "ok": true,
+    "value": null
+  },
+  "acceptLabels": {
+    "ok": true,
+    "value": {
+      "moved": 3,
+      "left": 4
+    }
+  }
+}

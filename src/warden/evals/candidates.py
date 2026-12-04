@@ -14,8 +14,9 @@ the name. The candidates file (``evals/candidates.jsonl``) is git-ignored: it ho
 user's own window titles.
 
 A candidate's id hashes what the judge would see, so running the helper again finds the
-same ids: ``merge`` adds only new ones and keeps the labels already filled in, and
-``accept`` moves the labelled ones into ``evals/judge.jsonl``.
+same ids: ``merge`` adds only new ones and keeps the labels already filled in,
+``set_label`` sets one (``warden-eval label``, the window's Labels tab), and ``accept``
+moves the labelled ones into ``evals/judge.jsonl``.
 """
 
 import hashlib
@@ -33,6 +34,7 @@ from warden.evals.cases import (
     CaseProfile,
     CaseTab,
     JudgeCase,
+    Label,
     dump_case,
     load_cases,
     profile_lists,
@@ -224,6 +226,19 @@ def accept(candidates: Path, judge: Path) -> tuple[int, int]:
         _write(judge, [], prefix=before + "".join(dump_case(c) + "\n" for c in moved))
     _write(candidates, left)
     return len(moved), len(left)
+
+
+def set_label(candidates: Path, case_id: str, label: Label | None) -> bool:
+    """Set the label of the candidate ``case_id`` (None clears it) and write the file whole,
+    as ``accept`` does. False, with the file untouched, when there is no such candidate."""
+    have = load_cases(candidates, labelled=False) if candidates.exists() else []
+    if not any(c.id == case_id for c in have):
+        return False
+    _write(
+        candidates,
+        [c.model_copy(update={"label": label}) if c.id == case_id else c for c in have],
+    )
+    return True
 
 
 def _write(path: Path, cases: Sequence[JudgeCase], *, prefix: str = "") -> None:

@@ -9,7 +9,9 @@
     uv run warden-eval --only judge adversarial      # some of the datasets
     uv run warden-eval --backend ollama --record --only personas  # re-record the personas
     uv run warden-eval candidates                    # unlabelled cases from your sessions
+    uv run warden-eval label ID on|off|clear         # label one of them (or clear its label)
     uv run warden-eval accept                        # move the ones you labelled into judge.jsonl
+    uv run warden-eval accept --json                 # ... and print {"moved": N, "left": M}
 
 A run puts ``evals/judge.jsonl`` to the agent twice (rules only, then rules + agent), the
 adversarial cases and the replayed sessions to rules + agent, the task profile cases to
@@ -34,6 +36,7 @@ conversation broke a harness limit (the clamp: a bug), 2 for bad arguments or co
 
 import argparse
 import asyncio
+import json
 import sys
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -43,7 +46,7 @@ from warden.agent.override import desk_llm_config
 from warden.config import Config, ConfigError, load_config
 from warden.evals import default_dir
 from warden.evals.adversarial import run_adversarial
-from warden.evals.candidates import accept, from_db, from_recording, merge
+from warden.evals.candidates import accept, from_db, from_recording, merge, set_label
 from warden.evals.cases import AdversarialCase, CaseError, load_cases
 from warden.evals.personas import PersonaResult, load_personas, run_personas
 from warden.evals.profiles import Result as ProfileResult
@@ -58,7 +61,7 @@ from warden.store import default_db_path, load_recording
 
 DATASETS = ("judge", "adversarial", "replay", "profiles", "personas")
 BACKENDS = ("replay", "reference", "claude-code", "ollama", "cloud", "google")
-COMMANDS = ("run", "candidates", "accept")
+COMMANDS = ("run", "candidates", "label", "accept")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -74,6 +77,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if parsed.command == "candidates":
             return _candidates(parsed, config)
+        if parsed.command == "label":
+            return _label(parsed)
         if parsed.command == "accept":
             return _accept(parsed)
         return _run(parsed, config)
@@ -122,9 +127,18 @@ def _parser() -> argparse.ArgumentParser:
     cand.add_argument("--config", type=Path, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     cand.set_defaults(sessions_dir=sessions)
 
+    lab = commands.add_parser("label", help="label one candidate on or off, or clear its label")
+    lab.add_argument("id", help="the candidate's id")
+    lab.add_argument("label", choices=("on", "off", "clear"))
+    lab.add_argument("--candidates", type=Path, default=evals / "candidates.jsonl")
+    lab.add_argument("--config", type=Path, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+
     acc = commands.add_parser("accept", help="move labelled candidates into judge.jsonl")
     acc.add_argument("--candidates", type=Path, default=evals / "candidates.jsonl")
     acc.add_argument("--judge", type=Path, default=evals / "judge.jsonl")
+    acc.add_argument(
+        "--json", action="store_true", help='print {"moved": N, "left": M} and nothing else'
+    )
     acc.add_argument("--config", type=Path, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     return parser
 
@@ -283,7 +297,19 @@ def _candidates(args: argparse.Namespace, config: Config) -> int:
     return 0
 
 
+def _label(args: argparse.Namespace) -> int:
+    label = None if args.label == "clear" else args.label
+    if not set_label(args.candidates, args.id, label):
+        print(f"warden-eval: no candidate {args.id} in {args.candidates}", file=sys.stderr)
+        return 1
+    print(f"Labelled {args.id} {args.label}." if label else f"Cleared the label of {args.id}.")
+    return 0
+
+
 def _accept(args: argparse.Namespace) -> int:
     moved, left = accept(args.candidates, args.judge)
-    print(f"Moved {moved} labelled case(s) into {args.judge}; {left} still to label.")
+    if args.json:
+        print(json.dumps({"moved": moved, "left": left}))
+    else:
+        print(f"Moved {moved} labelled case(s) into {args.judge}; {left} still to label.")
     return 0
