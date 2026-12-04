@@ -1,0 +1,485 @@
+{
+ "idle": [
+  {
+   "app_id": "app-Hyprland-gtk\\x2dlaunch-a2d6895d.scope",
+   "name": "steam",
+   "pids": [
+    41022,
+    41059,
+    41109,
+    41326,
+    41349,
+    41354,
+    41581,
+    41605,
+    41665,
+    41672,
+    41673,
+    41675,
+    41697,
+    41739,
+    41743,
+    41827,
+    41998,
+    44306
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-herdr-98d2f481.scope",
+   "name": "herdr",
+   "pids": [
+    1434
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-omarchy\\x2dhyprland\\x2dmonitor\\x2dwatch-9ddd00dd.scope",
+   "name": "omarchy-hyprlan",
+   "pids": [
+    1428,
+    2155
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-udiskie-e0b7411f.scope",
+   "name": "udiskie",
+   "pids": [
+    1431
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-8ffb1742.scope",
+   "name": "foot",
+   "pids": [
+    45051,
+    45069
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+   "name": "wl-copy",
+   "pids": [
+    43227,
+    43268
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-com.anthropic.Claude-4451.scope",
+   "name": "claude-desktop",
+   "pids": [
+    4451,
+    4532,
+    4534,
+    4555,
+    4670,
+    4810,
+    4815,
+    4826,
+    5030,
+    5181,
+    5345,
+    5355,
+    5475,
+    5664
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "pid-45310",
+   "name": "claude",
+   "pids": [
+    45310,
+    46037,
+    46440,
+    46444,
+    46447,
+    46449
+   ],
+   "own_scope": false
+  }
+ ],
+ "browser": [
+  {
+   "app_id": "app-Hyprland-gtk\\x2dlaunch-a2d6895d.scope",
+   "name": "steam",
+   "pids": [
+    41022,
+    41059,
+    41109,
+    41326,
+    41349,
+    41354,
+    41581,
+    41605,
+    41665,
+    41672,
+    41673,
+    41675,
+    41697,
+    41739,
+    41743,
+    41827,
+    41998,
+    44306
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-herdr-98d2f481.scope",
+   "name": "herdr",
+   "pids": [
+    1434
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-omarchy\\x2dhyprland\\x2dmonitor\\x2dwatch-9ddd00dd.scope",
+   "name": "omarchy-hyprlan",
+   "pids": [
+    1428,
+    2155
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-udiskie-e0b7411f.scope",
+   "name": "udiskie",
+   "pids": [
+    1431
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-8ffb1742.scope",
+   "name": "foot",
+   "pids": [
+    45051,
+    45069
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+   "name": "wl-copy",
+   "pids": [
+    43227,
+    43268
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-com.anthropic.Claude-4451.scope",
+   "name": "claude-desktop",
+   "pids": [
+    4451,
+    4532,
+    4534,
+    4555,
+    4670,
+    4810,
+    4815,
+    4826,
+    5030,
+    5181,
+    5345,
+    5355,
+    5475,
+    5664
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "app-org.chromium.Chromium-46469.scope",
+   "name": "chromium",
+   "pids": [
+    46469,
+    46471,
+    46473,
+    46481,
+    46482,
+    46484,
+    46513,
+    46516,
+    46531,
+    46569,
+    46575,
+    46576,
+    46616,
+    46617,
+    46643,
+    46649,
+    46749,
+    46766,
+    46780,
+    46796,
+    46824
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "pid-45310",
+   "name": "claude",
+   "pids": [
+    45310,
+    46037,
+    46465,
+    46861,
+    46864,
+    46866
+   ],
+   "own_scope": false
+  }
+ ],
+ "terminal_app": [
+  {
+   "app_id": "app-Hyprland-gtk\\x2dlaunch-a2d6895d.scope",
+   "name": "steam",
+   "pids": [
+    41022,
+    41059,
+    41109,
+    41326,
+    41349,
+    41354,
+    41581,
+    41605,
+    41665,
+    41672,
+    41673,
+    41675,
+    41697,
+    41739,
+    41743,
+    41827,
+    41998,
+    44306
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-herdr-98d2f481.scope",
+   "name": "herdr",
+   "pids": [
+    1434
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-omarchy\\x2dhyprland\\x2dmonitor\\x2dwatch-9ddd00dd.scope",
+   "name": "omarchy-hyprlan",
+   "pids": [
+    1428,
+    2155
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-udiskie-e0b7411f.scope",
+   "name": "udiskie",
+   "pids": [
+    1431
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-8ffb1742.scope",
+   "name": "foot",
+   "pids": [
+    45051,
+    45069
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+   "name": "wl-copy",
+   "pids": [
+    43227,
+    43268
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-com.anthropic.Claude-4451.scope",
+   "name": "claude-desktop",
+   "pids": [
+    4451,
+    4532,
+    4534,
+    4555,
+    4670,
+    4810,
+    4815,
+    4826,
+    5030,
+    5181,
+    5345,
+    5355,
+    5475,
+    5664
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "pid-45310",
+   "name": "claude",
+   "pids": [
+    45310,
+    47000,
+    47036,
+    47039
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "pid-47005",
+   "name": "btop",
+   "pids": [
+    47002,
+    47005
+   ],
+   "own_scope": false
+  }
+ ],
+ "game": [
+  {
+   "app_id": "app-Hyprland-gtk\\x2dlaunch-a2d6895d.scope",
+   "name": "steam",
+   "pids": [
+    41022,
+    41059,
+    41109,
+    41326,
+    41349,
+    41354,
+    41581,
+    41605,
+    41665,
+    41672,
+    41673,
+    41675,
+    41697,
+    41739,
+    41743,
+    41827,
+    41998,
+    42262,
+    42265,
+    42487,
+    44306
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-herdr-98d2f481.scope",
+   "name": "herdr",
+   "pids": [
+    1434
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-nautilus-79626eb2.scope",
+   "name": "nautilus",
+   "pids": [
+    10882
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-omarchy\\x2dhyprland\\x2dmonitor\\x2dwatch-9ddd00dd.scope",
+   "name": "omarchy-hyprlan",
+   "pids": [
+    1428,
+    2155
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-udiskie-e0b7411f.scope",
+   "name": "udiskie",
+   "pids": [
+    1431
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-8ffb1742.scope",
+   "name": "foot",
+   "pids": [
+    45051,
+    45069
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "app-Hyprland-xdg\\x2dterminal\\x2dexec-bbb42802.scope",
+   "name": "wl-copy",
+   "pids": [
+    43227,
+    43268
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "app-com.anthropic.Claude-4451.scope",
+   "name": "claude-desktop",
+   "pids": [
+    4451,
+    4532,
+    4534,
+    4555,
+    4670,
+    4810,
+    4815,
+    4826,
+    5030,
+    5181,
+    5345,
+    5355,
+    5475,
+    5664
+   ],
+   "own_scope": false
+  },
+  {
+   "app_id": "app-steam-app322170-42266.scope",
+   "name": "Geometry Dash",
+   "pids": [
+    42266,
+    42270,
+    42332,
+    42356,
+    42358,
+    42360,
+    42364,
+    42367,
+    42378,
+    42384,
+    42391,
+    42409,
+    42426,
+    42435,
+    42437,
+    42443
+   ],
+   "own_scope": true
+  },
+  {
+   "app_id": "pid-45310",
+   "name": "claude",
+   "pids": [
+    45310,
+    45710,
+    45712,
+    45715
+   ],
+   "own_scope": false
+  }
+ ]
+}

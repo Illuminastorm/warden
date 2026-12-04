@@ -14,6 +14,7 @@ What the fixtures hold, in short:
   `app-steam-app322170-42266.scope`; the game exe's comm is "Main".
 """
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -102,6 +103,20 @@ def test_totals_are_the_sum_of_the_processes(name):
 def test_order_of_the_input_does_not_matter():
     procs = fixture("game")
     assert group(procs) == group(reversed(procs))
+
+
+@pytest.mark.parametrize("name", ALL_FIXTURES)
+def test_the_real_fixtures_group_as_the_golden_file_says(name):
+    """A regression guard: `groups_golden.json` holds what `group()` made of each real
+    fixture (uwsm on Hyprland, with uwsm's leftovers in `session-1.scope`) before the
+    plain-login change. Rewrite it only on purpose, when the grouping of a uwsm desktop is
+    meant to change."""
+    golden = json.loads((FIXTURES / "groups_golden.json").read_text())[name]
+    apps = [
+        {"app_id": app.app_id, "name": app.name, "pids": app.pids, "own_scope": app.own_scope}
+        for app in group(fixture(name))
+    ]
+    assert apps == golden
 
 
 # --- game.json: Steam and a Proton game ---------------------------------------------------

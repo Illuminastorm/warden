@@ -7,12 +7,21 @@ A process is protected unless every one of these holds:
 - it is not Warden: not this process and not one of its ancestors (stopping the terminal
   or ``uv`` that runs Warden would stall it);
 - its cgroup is a scope in that user's ``app.slice``, where desktops start apps, or the
-  user's login session scope (``session-N.scope``, the fallback on desktops that start no
-  app scopes) for a process that is not a shell, session plumbing (X server, compositor,
-  window manager, login) or one of the desktop's helpers (Sway's bar, wallpaper, swaynag,
-  idle daemon, lock screen). Everything else is protected: ``system.slice``, user services,
-  ``session.slice`` (where uwsm, GNOME and KDE run the compositor), ``background.slice``,
-  ``init.scope``, another user's slice, and an unknown cgroup.
+  user's login session scope (``session-N.scope``, where a plain Sway, i3 or ``startx``
+  login runs its apps) for a process that is not a shell, session plumbing (X server,
+  compositor, window manager, login) or one of the desktop's helpers (Sway's bar,
+  wallpaper, swaynag, idle daemon, lock screen). Everything else is protected:
+  ``system.slice``, user services, ``session.slice`` (where uwsm, GNOME and KDE run the
+  compositor), ``background.slice``, ``init.scope``, another user's slice, and an unknown
+  cgroup.
+
+``group()`` leaves out more of a session scope than this check does: a session with no
+desktop in it (an ssh login, uwsm's leftovers) and whatever the desktop runs under
+(``dbus-run-session sway``). Telling those apart takes the whole snapshot, and no app is
+ever made of them, so this per-process check doesn't repeat them. The other way round, a
+process that ``group()`` puts in an app from a session scope is refused here only for its
+name: a shell there (a terminal's, or one an app runs) looks like the login shell, so no
+action is taken on that app.
 
 Names are untrusted, so a name never removes protection, and inside an app scope it never
 adds any either: a game that calls itself "Hyprland" is still a game.
