@@ -45,10 +45,21 @@ class FocusAdapter(ABC):
 
 
 def detect() -> FocusAdapter | None:
-    """The focus adapter for the running desktop, or None if there is none (fail open)."""
-    from warden.adapters import hyprland  # imported here: hyprland imports this module
+    """The focus adapter for the running desktop, or None if there is none (fail open).
 
-    for detector in (hyprland.detect,):
+    Each adapter module offers a no-argument ``detect()`` that returns its adapter only when
+    its desktop is the one running. They are asked in order and the first answer wins:
+    Hyprland, then Sway (and i3, which speaks the same IPC), then plain X11 last, since a
+    Wayland session can set ``DISPLAY`` for XWayland too. A module without ``detect`` yet is
+    skipped, and one whose detection raises is logged and skipped.
+    """
+    # imported here: the adapter modules import this one
+    from warden.adapters import hyprland, sway, x11
+
+    for module in (hyprland, sway, x11):
+        detector = getattr(module, "detect", None)
+        if detector is None:
+            continue
         try:
             adapter = detector()
         except Exception:
