@@ -223,7 +223,9 @@ async def test_wardens_own_window_is_on_by_rule() -> None:
     wake = await Agent(llm).handle(
         trigger("new_app", window.app_id), scene(AppTable(ts=T0, apps=[window]))
     )
-    assert [(v.verdict, v.source) for v in wake.verdicts] == [("on", "rule")]
+    assert [(v.verdict, v.source, v.reason) for v in wake.verdicts] == [
+        ("on", "rule", "Warden itself")
+    ]
     assert wake.trace is None and llm.requests == []
 
 
