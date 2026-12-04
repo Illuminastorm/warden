@@ -1,4 +1,4 @@
-# Warden: handoff (2026-12-03, after Wave 5 and the "Massive Change", before Wave 6)
+# Warden: handoff (2026-12-04, after Wave 6)
 
 Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
@@ -92,6 +92,29 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
     The user considers model-vs-model benchmark runs unnecessary. Use a smoke check, not a full live run, unless asked.
   - **Live:** the service was restarted on `d85fa6a` with dry run on. `warden doctor` shows `model: claude-code haiku (effort low)` and `model fallback: ollama qwen3:8b`.
 
+- **Wave 6 (2026-12-04): three in-process subagents (the Agent tool, not `wave.sh`), each in its own worktree: Chunk 17 split into an X11 half and a Sway half, plus Chunk 18. Suite after the wave: 1658 passed, 3 skipped, 1 xfailed (1355 before). `models.py` is unchanged and nobody asked for a contract change.**
+  - **Prep on main (`8edc7f5`):** `adapters.base.detect()` asks `hyprland`, `sway`, then `x11`, and skips a module without `detect()`, so the two adapter agents never edited the same file. `docs/portability.md` started as a skeleton table, one row per desktop. The orchestrator installed `sway`, `xorg-server-xvfb`, `openbox`, `i3-wm`, `xterm` and `xdotool` once with sudo, so the agents wouldn't collide on pacman's lock.
+  - **Chunk 18, explain and summary (`1fdd722`, merged `18381e6`).**
+    - `warden explain 10:42 | 10:42:05 | 2026-12-03 10:42 [--window 60s] [--app] [--session] [--json]`: the triggers, each wake's tool calls, the verdicts and where they came from, the actions (dry run marked), errors, and the ladder. `--session` alone explains a whole session.
+    - `warden summary [--date | --session] [--json]`: per session and per day, planned vs actual length and the end reason, time on/off/unknown, the top distractions by time and episodes, the actions by kind, the overrides, and wakes with p50 latency.
+    - **Time on task:** the verdict in force for what was in front at each moment (the focused app from the latest snapshot; a browser's focused tab site in its place). Unknown is its own category: no verdict, unsure, nothing focused, or no snapshot for 60 s. Time under a pass is off task, shown apart. With no focus adapter it counts the way the ladder does.
+    - Pure cores (`explain()`, `summarize()`, `segments()`), all I/O in `cli.py`. `Store(path, read_only=True)` never creates anything; `Store.session_log(id)` reads one session's rows in one transaction. Everything printed is cleaned of control characters.
+    - The real database's Dec 3 sessions show as 100% unknown, because they ran before verdicts were logged. With the replay's verdicts, Checkpoint C comes out at 45 s on, 66 s off and 9 s unknown.
+  - **Chunk 17, Sway half (`a4f8f37`, merged `849215f`).**
+    - `adapters/sway.py` speaks the Sway IPC protocol over `$SWAYSOCK` directly: it subscribes to window and workspace events, and after the 1.5 s debounce reads `GET_TREE` for the focused window's pid and title. Claimed only when `GET_VERSION` says `variant: sway`; i3 sends no variant and its tree has no pids.
+    - Live on a headless Sway 1.12 nested in this desktop: one event per settled switch with the right pids, XWayland windows carry their own pid, an empty workspace gives no pid. A dry-run session with a hand-written profile logged notify, warn and freeze ("would freeze scope" for a scoped app, "would freeze pids (SIGSTOP)" for a terminal-launched one).
+    - **Bug fixed in Chunk 2's modules:** on a plain Sway login (no uwsm), `swaybar`, `swaybg`, `swaynag`, `swayidle` and `swaylock` were actionable apps; freezing swaylock would lock the user out. `groups.SESSION_HELPERS` leaves them and their subtrees out, and `is_protected` refuses them in a session scope. App scopes and uwsm group exactly as before.
+  - **Chunk 17, X11 half (`0514049`, merged `010cf20`).**
+    - `adapters/x11.py` runs `xprop -root -spy _NET_ACTIVE_WINDOW` and reads `_NET_WM_PID`, the title and `WM_CLIENT_MACHINE` once focus settles. It covers any EWMH window manager, i3 included. It refuses a Wayland session (XWayland's `DISPLAY`), and drops the pid of a remote client.
+    - Live on Xvfb `:71` under Openbox 3.6 and i3 4.25, including the X server dying and coming back, and an xprop started before any window manager. A dry-run daemon session under i3 went notify (20 s) → warn (60 s) → freeze (120 s), all dry run.
+    - `picom`, `compton` and `xcompmgr` are now session plumbing (they became apps under `startx`).
+  - **Merge conflicts:** `docs/log.md` (all three), `docs/portability.md` (adjacent rows and notes), one docstring sentence in `groups.py`, and the same two Hyprland detection tests (they now remove both `SWAYSOCK` and `DISPLAY`). All kept both sides.
+  - **Also merged:**
+    - The extension's double-connect fix (`08247ad`): a `connecting` flag set before the first await. `tests/js/background.test.mjs` runs `background.js` under Node with stand-in `chrome`/`WebSocket` objects (2 of its 4 tests fail on the old code); `tests/test_extension_js.py` runs it under pytest and skips without Node. **The user must reload the unpacked extension** in `chrome://extensions` for it to take effect.
+    - The `test_procs` live-table flake (`e7996aa`): `readline()` on the text pipe could stop inside a "…", and `communicate()` then failed to decode the rest. The pipe now uses `errors="replace"`.
+  - **Incident: Hyprland's XWayland socket.** The Sway agent ran `Xvfb -displayfd`, which picked `:0`, and an X server unlinks an existing socket file before binding its own. Hyprland's `/tmp/.X11-unix/X0` was deleted (XWayland kept listening on the unlinked path, plus `X0_`), so new X11 apps couldn't open `:0`. The orchestrator restored it with a hard link, `ln /tmp/.X11-unix/X0_ /tmp/.X11-unix/X0`, and `DISPLAY=:0 xprop -root` works again. Hyprland's next login recreates both names. See the lesson below.
+  - **Live:** the service was restarted on `e7996aa`; `warden doctor` is all OK with focus `hyprland` and dry run on.
+
 ## Checkpoint C (done, 2026-12-03)
 - **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. It runs the editable install (`uv tool install -e .`) of this repo, so after a merge, `systemctl --user restart warden` puts the new code live. Restarting resumes an open session. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
 - **Session:** a 2-minute dry-run session went terminal → the Warden options page → YouTube (search, then a video) → Steam → Geometry Dash → terminal → game → game quit → Chromium → terminal. It is now the replay fixture `tests/fixtures/sessions/checkpoint_c/`; the only edit was the terminal title's user and host, changed to `user@host`.
@@ -137,9 +160,13 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
   - Background helpers (`wl-copy`, `udiskie`, `herdr`, `omarchy-hyprland-monitor-watch`) are settled by `[agent] background_apps` without a model call; browsers and terminals by rule too.
   - The `tab_change` detail carries the first report's title, which is often the loading placeholder ("youtube.com"). Read `Daemon` `tab_now` for the current title.
   - Focus on a terminal hosting several programs stays on the terminal.
-- **Extension bug, found in Checkpoint C:** `connect()` in `extension/background.js` checks `ws` before `await settings()` but sets it after. Two calls that overlap, such as the top-level `connect()` plus `onInstalled`, or the options page's status poll, both open a socket, and the first is left orphaned. Doctor then shows "extension connected (2)".
-  - Harmless for now: redirects go to the socket that reported the tab, which is the live one.
-  - Fix: set a `connecting` flag synchronously before the `await`.
+- **Extension:** the double-connect bug is fixed (Wave 6). Still open: in Checkpoint C the extension never reported Chromium losing focus, so a tab's `focused` flag can't be trusted alone; `warden summary` takes the focused app from the snapshot first.
+- **Portability (Chunk 17), still open:**
+  - On a plain login (Sway, i3 or `startx`, no uwsm), the process-tree fallback is used only when no app scope exists at all, so one self-scoped app (Chromium, Electron, Flatpak, `systemd-run`) hides every session-scope app until it exits. A strict xfail in `tests/test_groups_sway.py` records it.
+  - X11 desktop helpers (`i3bar`, `i3status`, `polybar`, `dunst`) aren't on the desktop-shell list the way `waybar` and `mako` are, so in a session without app scopes they go to the model.
+  - On a plain Sway login the service needs `SWAYSOCK` imported into the user manager, and a restart after Sway restarts (`docs/portability.md`).
+  - GNOME and KDE (X11 and Wayland) are ✓\* in the table: reasoned, not run.
+- **Explain and summary (Chunk 18):** nothing writes `source="memory"` yet, so explain's "from memory" never appears. Check the summary's numbers against what the user remembers once real sessions log verdicts.
 - **Claude Code backend, things to watch:**
   - When the subscription's usage limit runs out, judge wakes fail open (or go to qwen if `ollama serve` is running). Nothing in `warden status` or the bar shows it yet; the journal logs `llm fallback: ...` / `agent wake ... stopped: claude-code: ...`.
   - The service finds `claude` through the user manager's PATH (mise's command-wrappers). If that changes, set `[llm.claude_code] command` to the full path; `warden doctor` says which binary it uses.
@@ -148,27 +175,27 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Strikes and the ladder:**
   - Strikes are counted per `app_id`, and a relaunch gets a new id.
   - A service stop thaws and ends the thawed keys' episodes, but keeps their strikes.
-- **Known risks, not yet fixed** (see `overview.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13), and so, once, was `test_procs.py::test_ctrl_c_ends_the_live_table_without_a_traceback` (passes alone and on `main`).
+- **Known risks, not yet fixed** (see `overview.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13). The `test_procs` Ctrl-C flake is fixed (Wave 6).
 
 ## Next
-The plan's dates (`BUILD_PLAN.md` §3) put Chunks 14–16 at Dec 18–24; they were done on Dec 3, so there are about three weeks of slack before shipping (Dec 30–Jan 1).
+Chunks 1–18 are all done, 25 days ahead of the plan's dates (`BUILD_PLAN.md` §3). What's left is dogfooding, tuning and shipping (Dec 30–Jan 1).
 
-1. **Wave 6 per the runbook (parallel):**
-   - Chunk 17: portability. `adapters/x11.py` and `adapters/sway.py` are still one-line stubs. Build one adapter, run the replay and a live session in a second environment (a VM with KDE/GNOME, or an X11 session), and add the README's portability table.
-   - Chunk 18: explain and summary. `explain.py` and `summary.py` are one-line stubs. `warden explain 10:42` should show the trigger, the tools called, the verdict, the action and the reason; `summary.py` should show time on task, the top distractions and the override reasons.
-   - Both now run on Claude Code by default; each agent's tests stay model-free.
+1. **Polish batch (after Wave 6, in parallel, as subagents):**
+   - "Model unavailable" in `warden status`, the bar and doctor when Claude Code is out of usage or logged out, plus the X11 desktop helpers on the desktop-shell list.
+   - The plain-login grouping gap (the strict xfail), without changing uwsm/Hyprland grouping.
+   - `README.md`: install steps (including `claude` logged in), how Warden works (the harness, MCP, fail-open, privacy), the eval results and the portability table.
 2. **The user, in parallel:**
-   - Real study sessions under `warden start`.
+   - Reload the extension in `chrome://extensions` (double-connect fix).
+   - Real study sessions under `warden start`, then `warden summary` and `warden explain` on them.
    - Labelling 150–300 judge cases, the plan's "half the grade".
    - Adding the override keybind (`docs/override.md`) and the bar entry (`docs/waybar.md`).
    - Checking the "Help improve Claude" setting.
 3. **Dogfooding and tuning (Dec 25–29):**
    - Real sessions in dry run, then decide with the user when to set `dry_run = false`. Freeze and close have never acted on a real session.
    - Tune the thresholds from the traces.
-   - Show "model unavailable" in `warden status` and the bar when Claude Code is out of usage.
-   - Fix the extension's double-connect bug.
+   - Why the extension doesn't report Chromium losing focus.
 4. **Ship (Dec 30–Jan 1):**
-   - There is **no `README.md` yet**. It needs install steps (including `claude` logged in), how Warden works (the harness, MCP, fail-open, privacy), the eval results and the portability table.
+   - Decide how the README presents Haiku's numbers (a committed live-run `results.md`, or recorded persona/profile cassettes plus a live judge run).
    - A demo video.
 
 ## Orchestrator lessons
@@ -190,3 +217,7 @@ The plan's dates (`BUILD_PLAN.md` §3) put Chunks 14–16 at Dec 18–24; they w
 - **`git merge -F -` doesn't read stdin** (`git commit -F -` does): write the merge message to a scratch file and pass its path.
 - **Driving `claude -p` from Warden or a spike:** `--setting-sources project` run from an empty directory, plus `--tools ""`, `--strict-mcp-config` and `--system-prompt`, gives a clean, fast run on the user's login. `--bare` would skip more, but it accepts only `ANTHROPIC_API_KEY`, never the subscription.
 - **Conflicted merges:** `git commit --no-edit` keeps git's `# Conflicts:` comment lines in the message. Commit with `-F <message> --cleanup=strip` and say in the message how each conflict was resolved.
+- **Nested X servers: never `Xvfb -displayfd`, and never a low display number.** On this machine Hyprland's lock file names a live pid, but its sockets are `X0` and `X0_` with no abstract socket, so `-displayfd` picked `:0`, and Xvfb unlinked Hyprland's `/tmp/.X11-unix/X0` before binding its own. Give every nested X server an explicit high number (`:71`) after checking that `/tmp/.X71-lock` and `/tmp/.X11-unix/X71` don't exist. If `DISPLAY=:0 xprop -root` says "unable to open display" while `Xwayland` runs, check `ss -xlp | grep X11-unix` for a listener on a path that no longer exists.
+- **The X lock file's pid is zero-padded** (`0000001323`): `ps -p $(cat /tmp/.X0-lock)` misreads it. Use `$((10#$(tr -d ' ' < /tmp/.X0-lock)))`.
+- **In-process subagents (the Agent tool) worked well for a wave:** give each one an absolute worktree path, tell it to start every command with `cd <worktree> &&` and never to edit the main checkout (the live service's editable install), and have each end with DONE or BLOCKED plus a report. They can't be watched live; their report is all you see, so ask for exact live-run results.
+- **A live test daemon beside the real service:** point `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME` at one short private dir, set its own browser port, and use `[llm] backend = "replay"` with `fallback = ""`. The daemon thaws leftovers from the ledger in `$XDG_RUNTIME_DIR/warden/` when it stops, so a shared runtime dir would touch the real service's ledger. In dry run it needs no session bus.
