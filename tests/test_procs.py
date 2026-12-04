@@ -648,6 +648,9 @@ def start_live_table() -> subprocess.Popen[str]:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        # readline() can stop inside a multi-byte "…" of the table; communicate() then
+        # decodes the bytes left over on their own, so a strict decoder would fail at random
+        errors="replace",
     )
 
 
