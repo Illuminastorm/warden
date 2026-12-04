@@ -150,3 +150,8 @@ Per chunk: a `## date · chunk` heading, then three lines: built, decided, next.
 - Built: the extension opens one socket for overlapping `connect()` calls (Node tests in `tests/js/`); a site counts as in front only while a browser is the focused app (`apptable.tab_in_front`, Chromium doesn't always report losing focus); the `test_procs` split-"…" flake; more window managers in `groups.DESKTOPS`; lock screens and idle daemons left out of plain-login sessions (`SESSION_HELPERS`) and on by rule everywhere (`SHELL_APPS`); doctor names the token's file instead of a command that fails outside the repo.
 - Decided: with a focus adapter the compositor, not the extension, says whether a tab is in front; a lock screen is never actionable, by name, even in an app scope (a game using the name is still judged, since rules skip game-like apps).
 - Next: the user reloads the extension; README decisions (license, video, repository URL, how to show Haiku's numbers); dogfooding in dry run.
+
+## 2026-12-04 · GUI prep (orchestrator)
+- Built: `gui/`, an Electron 45 + React 19 + TypeScript 7 window skeleton: the `WardenApi` contract (`src/shared/api.ts`), a sandboxed preload, six stub tabs, a black-and-white stylesheet, Vitest (Node + jsdom), `tests/test_gui_js.py`, test-daemon/screenshot scripts and a canned-answers mode; specs for Chunks 19–21 in BUILD_PLAN.
+- Decided: the window is only a client of the control socket and the `warden` commands; plain black and white with the browser's own controls until the backend is done; screenshots come from a hidden Xvfb display 219–239 (Electron's headless platform captured nothing).
+- Next: Chunk 19 (bridge, `warden profile --json`, daemon `apps`), 20 (status, start, override), 21 (summary, explain, labels) in parallel.
