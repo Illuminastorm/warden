@@ -99,7 +99,7 @@ and Ubuntu). [docs/portability.md](docs/portability.md) says what works on which
 ### Warden itself
 
 ```bash
-git clone <repository-url> warden && cd warden    # TODO: the repository has no public URL yet
+git clone https://github.com/Illuminastorm/warden.git && cd warden
 uv tool install -e .                               # puts `warden` in ~/.local/bin
 systemctl --user link "$PWD/packaging/warden.service"
 systemctl --user daemon-reload && systemctl --user enable --now warden

@@ -1,6 +1,6 @@
 # Warden: handoff (2026-12-04, after the window's wave)
 
-Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
+Repo: `~/Projects/warden`, branch `main`, public at https://github.com/Illuminastorm/warden (`origin`; only `main` and the tag `models-v1` are pushed). Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
 ## Done
 - **Waves 0–3 and Checkpoints A–B:** see `docs/log.md`; Checkpoint C has its own section below. Tag `models-v1` is `c0f30d7`. Fixtures: `idle`, `browser`, `terminal_app` and `game` (Geometry Dash under Proton, AppId 322170), plus the replay session `tests/fixtures/sessions/checkpoint_c/`.
@@ -216,7 +216,7 @@ Chunks 1–21 and the polish batch are done. What's left is the user's part, dog
 1. **The user:**
    - Try the window: `cd ~/Projects/warden/gui && npm start` (built already). It talks to the real daemon: Start begins a real (dry-run) session, and Start's profile and Override ask Claude Code.
    - Reload the extension in `chrome://extensions` (double-connect fix).
-   - Decide for the README: a license (none yet), the demo video, the repository URL (no git remote yet; the clone line has a placeholder), and whether one labelled Haiku live-run table beside the reproducible qwen3:8b numbers is how Haiku's results should be shown.
+   - Decide for the README: a license (none yet), the demo video, and whether one labelled Haiku live-run table beside the reproducible qwen3:8b numbers is how Haiku's results should be shown.
    - Real study sessions under `warden start` in dry run, then read them with `warden summary` and `warden explain`.
    - Label 150–300 judge cases: `uv run warden-eval candidates`, then the window's Labels tab (or edit the file), then "Move labelled cases to judge.jsonl". This is the plan's "half the grade".
    - Add the override keybind (`docs/override.md`) and the bar entry (`docs/waybar.md`, now with `nomodel`/`fallback` CSS).
