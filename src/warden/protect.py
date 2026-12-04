@@ -8,8 +8,9 @@ A process is protected unless every one of these holds:
   or ``uv`` that runs Warden would stall it);
 - its cgroup is a scope in that user's ``app.slice``, where desktops start apps, or the
   user's login session scope (``session-N.scope``, the fallback on desktops that start no
-  app scopes) for a process that is not a shell or session plumbing (X server, compositor,
-  window manager, login). Everything else is protected: ``system.slice``, user services,
+  app scopes) for a process that is not a shell, session plumbing (X server, compositor,
+  window manager, login) or one of the desktop's helpers (Sway's bar, wallpaper, swaynag,
+  idle daemon, lock screen). Everything else is protected: ``system.slice``, user services,
   ``session.slice`` (where uwsm, GNOME and KDE run the compositor), ``background.slice``,
   ``init.scope``, another user's slice, and an unknown cgroup.
 
@@ -27,11 +28,19 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 
 from warden.models import App, ProcInfo
-from warden.sensors.groups import APP_SCOPE, SESSION_PLUMBING, SESSION_SCOPE, SHELLS
+from warden.sensors.groups import (
+    APP_SCOPE,
+    SESSION_HELPERS,
+    SESSION_PLUMBING,
+    SESSION_SCOPE,
+    SHELLS,
+)
 from warden.sensors.procs import PROC_ROOT, _parse_cgroup
 
 COMM_LEN = 15  # the kernel cuts /proc/<pid>/comm to this many characters
-_SESSION_KEEP_OFF = frozenset(name[:COMM_LEN] for name in SESSION_PLUMBING | SHELLS)
+_SESSION_KEEP_OFF = frozenset(
+    name[:COMM_LEN] for name in SESSION_PLUMBING | SESSION_HELPERS | SHELLS
+)
 
 
 def is_protected(

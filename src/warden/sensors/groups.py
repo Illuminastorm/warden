@@ -7,8 +7,10 @@
 where GNOME, KDE and uwsm (Omarchy) start apps. User services (``*.service``), the
 session, background and init units, other users and ``system.slice`` are left out, and so
 is the compositor, which runs as a service. On a desktop that starts no app scopes at all
-(``startx`` from a tty), the login session's scope is grouped by process tree instead,
-leaving out the session plumbing (X server, window manager, login shell).
+(``startx`` from a tty, or a plain Sway login), the login session's scope is grouped by
+process tree instead, leaving out the session plumbing (X server, window manager, login
+shell) and the desktop's own helpers (Sway's bar, wallpaper, swaynag, idle daemon and lock
+screen) with everything they run.
 
 **How they are grouped.** The primary key is the scope: one scope, one app, with the
 scope's unit name as ``app_id``. Three corrections follow, each seen on a real machine:
@@ -89,6 +91,10 @@ SESSION_PLUMBING = frozenset({
     "sddm-helper", "start-hyprland", "startplasma-wayland", "startplasma-x11", "startx",
     "sway", "systemd", "uwsm", "wayfire", "weston", "xfwm4", "xinit", "xmonad",
 })  # fmt: skip
+# Parts of the desktop that the compositor, or its config, starts in a login session: a bar,
+# a wallpaper, a dialog, an idle daemon, a lock screen (acting on that would lock the user out).
+# In the legacy fallback they, and all they run (a bar's status line), are never apps.
+SESSION_HELPERS = frozenset({"swaybar", "swaybg", "swayidle", "swaylock", "swaynag"})
 # Launchers a name looks through when they start exactly one program.
 _WRAPPERS = SHELLS | {"env", "gtk-launch", "nohup", "setsid", "systemd-run", "uwsm", "uwsm-app"}
 
@@ -206,9 +212,9 @@ def _is_terminal(proc: ProcInfo) -> bool:
 
 def _is_host(proc: ProcInfo, legacy: bool) -> bool:
     """A process that hosts programs rather than being one: terminal, shell, multiplexer,
-    and in a login session's scope, what starts the session."""
+    and in a login session's scope, what starts the session and the desktop's helpers."""
     host = proc.name in TERMINALS or proc.name in SHELLS or proc.name in MULTIPLEXERS
-    return host or (legacy and proc.name in SESSION_PLUMBING)
+    return host or (legacy and (proc.name in SESSION_PLUMBING or proc.name in SESSION_HELPERS))
 
 
 def _is_interactive_shell(proc: ProcInfo) -> bool:
@@ -240,6 +246,8 @@ def _split(unit: _Unit, pids: set[int], by_pid: dict[int, ProcInfo], legacy: boo
 
     def walk(pid: int, top_host: int | None, terminal: int | None, app: int | None) -> None:
         proc = by_pid[pid]
+        if app is None and legacy and proc.name in SESSION_HELPERS:
+            return  # part of the desktop: it and its whole subtree are left out
         if app is None and not _is_host(proc, legacy):
             app = pid
         if app is not None:
@@ -259,7 +267,12 @@ def _split(unit: _Unit, pids: set[int], by_pid: dict[int, ProcInfo], legacy: boo
     # A terminal running one program directly (`foot -e btop`) is that program's window.
     for pid in sorted(pids):
         kids = children[pid]
-        if _is_terminal(by_pid[pid]) and len(kids) == 1 and not _is_host(by_pid[kids[0]], legacy):
+        if (
+            pid in owner
+            and _is_terminal(by_pid[pid])
+            and len(kids) == 1
+            and not _is_host(by_pid[kids[0]], legacy)
+        ):
             owner[pid] = kids[0]
     tops: dict[int, set[int]] = defaultdict(set)
     for pid, top in owner.items():
