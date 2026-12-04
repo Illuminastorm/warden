@@ -842,13 +842,20 @@ def doctor_lines(
         if status is None:
             return ["browser: unknown (the daemon is not running)"]
         browser = status.get("browser") or {}
+        port = config.browser.port if config is not None else 8765
         if not browser.get("listening"):
-            return ["browser: server not running: is port 8765 taken? (see the daemon's log)"]
+            return [f"browser: server not running: is port {port} taken? (see the daemon's log)"]
         if browser.get("connected"):
             return [f"browser: extension connected ({browser['connected']})"]
+        if config is not None and config.browser.token:
+            token = "the [browser] token from your config"
+        else:  # where the daemon generated it; never print the token itself
+            from warden.browser import default_token_path
+
+            token = f"the token in {default_token_path()}"
         return [
             "browser: extension not connected: load extension/ in chrome://extensions and paste "
-            "the token from `python -m warden.browser --show-token` into its options"
+            f"{token} into its options"
         ]
 
     check("browser", browser_check)

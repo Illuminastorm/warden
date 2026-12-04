@@ -277,6 +277,9 @@ SHELL_APPS = frozenset(
         "warden", "hyprland", "sway", "waybar", "mako", "gnome-shell", "kwin", "plasmashell",
         "i3bar", "i3status", "polybar", "dunst", "picom", "xfce4-panel", "xfce4-notifyd",
         "lxpanel", "tint2",
+        # lock screens and idle daemons: acting on one would lock the user out
+        "hyprlock", "hypridle", "swaylock", "swayidle", "i3lock", "xss-lock", "xautolock",
+        "xscreensaver", "light-locker", "xsecurelock", "slock",
     )
 )  # fmt: skip
 

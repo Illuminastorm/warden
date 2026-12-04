@@ -49,16 +49,18 @@ nothing.
   in your `app.slice` scopes, or, on desktops that start no app scopes, in your login
   session's scope. Everything else is protected: `system.slice`, user services,
   `session.slice` (where uwsm, GNOME and KDE run the compositor), PID 1 and Warden itself. In
-  a login session's scope, the X server, compositor, window manager, login shell and Sway's
-  bar, wallpaper, idle daemon and lock screen are protected too. An app's name never removes
-  its protection.
+  a login session's scope, the X server, compositor, window manager, login shell and the
+  desktop's bar, idle daemon and lock screen are protected too. An app's name never removes
+  its protection. Lock screens and idle daemons are also on-task by rule wherever they run,
+  so Warden never acts on one and locks you out.
 - **Every action is re-checked.** Just before it acts, Warden checks that the app still
   exists, isn't protected (`warden.protect.is_protected()` re-reads `/proc`), and is still
   judged off-task with no pass and the session running. If any check fails, it does nothing.
   Only a thaw skips the checks, since it only undoes Warden's own freeze.
 - **Fail open.** If sensing, the model, a focus adapter or the extension fails, Warden logs it
   and takes no action against you. A model wake that fails drops all its verdicts. "Unsure" is
-  never punished. A failed freeze never turns into a close.
+  never punished. A failed freeze never turns into a close. When the model stops answering
+  (Claude Code out of usage or logged out), `warden status`, the bar and `warden doctor` say so.
 - **Undo is always there.** Every freeze is written to a ledger
   (`$XDG_RUNTIME_DIR/warden/frozen.json`) before it happens. Ending a session or stopping the
   service thaws everything. `warden thaw-all` thaws by hand, and the unit runs it as
@@ -421,7 +423,7 @@ own needs that app in its own systemd scope.
 | Desktop | Session | Sensing | Focus | Actions | How it was checked |
 |---|---|---|---|---|---|
 | Hyprland (Omarchy) | Wayland | ✓ | ✓ `hyprland` | ✓ dry run | Daily use; the Checkpoint C live session and its replay test |
-| Sway | Wayland | ✓ with uwsm; ~ plain login | ✓ `sway` (Wayland and XWayland windows) | ✓ dry run; ~ plain login (no per-app scope freeze) | Headless Sway 1.12 nested in this desktop: `python -m warden.adapters.sway` and a dry-run session; the Checkpoint C replay and the whole suite under its environment; real-login process trees unit-tested |
+| Sway | Wayland | ✓ | ✓ `sway` (Wayland and XWayland windows) | ✓ dry run; ~ plain login (no per-app scope freeze) | Headless Sway 1.12 nested in this desktop: `python -m warden.adapters.sway` and a dry-run session; the Checkpoint C replay and the whole suite under its environment; real-login process trees unit-tested |
 | i3 | X11 | ✓ | ✓ `x11` | ✓ dry run | i3 4.25 on Xvfb on the dev machine: `python -m warden.adapters.x11` live, then a dry-run daemon session up to the freeze rung; the Checkpoint C replay test and offline `warden-eval` in the X11 environment |
 | Openbox (any EWMH window manager) | X11 | ✓ | ✓ `x11` | ✓ dry run | Openbox 3.6 on Xvfb on the dev machine: `python -m warden.adapters.x11` live (with the X server killed and restarted under it), then a dry-run daemon session up to the first nudge |
 | GNOME, KDE Plasma, Xfce | X11 | ✓\* | ✓\* `x11` | ✓\* | Not run (no such desktop here): they set `_NET_ACTIVE_WINDOW`, and GNOME and KDE start apps in `app-*.scope` |
@@ -439,10 +441,9 @@ uv run ruff format          # first, if you changed code
 uv run ruff check && uv run pytest
 ```
 
-On 2026-12-04 that gave 1658 passed, 3 skipped and 1 xfailed. The skipped tests hit a real model and
-run only with `WARDEN_LLM_SMOKE=ollama`, `cloud` or `google`. The xfail records the
-plain-login grouping gap (below). The extension's JavaScript tests run under Node and are
-skipped without it.
+On 2026-12-04 that gave 1803 passed and 3 skipped. The skipped tests hit a real model and run
+only with `WARDEN_LLM_SMOKE=ollama`, `cloud` or `google`. The extension's JavaScript tests run
+under Node and are skipped without it.
 
 - **Tests need no window manager, GPU, network or model.** They use recorded fixtures in
   `tests/fixtures/` (process snapshots, fdinfo, Sway and X11 output, and the Checkpoint C
@@ -487,7 +488,7 @@ docs/                  plan, runbook, handoff, log, override, waybar, portabilit
 - A pid can be reused between Warden's checks and a SIGKILL, or a SIGCONT from the freeze ledger.
 - Actions run one at a time, so an "is this for your task?" notification can delay a thaw by about 65 s.
 - Freeze and close have only acted on test apps; real sessions so far ran in dry run.
-- On a plain login (Sway, i3 or `startx`, no uwsm), one app with its own scope (Chromium, Flatpak) hides the other apps until it exits.
+- On a plain login (Sway, i3 or `startx`, no uwsm), a window manager Warden doesn't know by name (`groups.DESKTOPS`) leaves that session's apps unsensed: it fails open.
 - GNOME and KDE on Wayland have no focus adapter: Warden judges every app but doesn't know which is in front.
 - Chromium doesn't always tell the extension it lost focus. With a focus adapter, a site counts only while a browser is the focused app; without one (GNOME and KDE on Wayland), Warden has only the extension's word.
 

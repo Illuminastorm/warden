@@ -198,6 +198,23 @@ async def test_desktop_helpers_never_wake_the_model() -> None:
         assert wake.trace is None and llm.requests == [], name
 
 
+LOCK_AND_IDLE = ["hyprlock", "hypridle", "swaylock", "swayidle", "i3lock", "xss-lock",
+                 "xautolock", "xscreensaver", "light-locker", "xsecurelock", "slock"]  # fmt: skip
+
+
+async def test_lock_screens_and_idle_daemons_are_on_by_rule_even_in_an_app_scope() -> None:
+    """On uwsm a lock screen can run in an app scope of its own, where its name buys no
+    protection; acting on it would lock the user out, so the judge never calls it off."""
+    for name in LOCK_AND_IDLE:
+        llm = ScriptedBackend([])
+        locker = app(f"app-{name}-42.scope", name, own_scope=True)
+        wake = await Agent(llm).handle(
+            trigger("new_app", locker.app_id), scene(AppTable(ts=T0, apps=[locker]))
+        )
+        assert [(v.verdict, v.source) for v in wake.verdicts] == [("on", "rule")], name
+        assert wake.trace is None and llm.requests == [], name
+
+
 def test_a_desktop_helper_name_on_a_game_is_still_judged() -> None:
     fake = app("pid-7", "polybar", is_game_likely=True, game_markers=["proton"])
     apps = AppTable(ts=T0, apps=[fake])
