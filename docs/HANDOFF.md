@@ -1,4 +1,4 @@
-# Warden: handoff (2026-12-04, after Wave 6)
+# Warden: handoff (2026-12-04, after Wave 6 and the polish batch)
 
 Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
@@ -115,6 +115,28 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
   - **Incident: Hyprland's XWayland socket.** The Sway agent ran `Xvfb -displayfd`, which picked `:0`, and an X server unlinks an existing socket file before binding its own. Hyprland's `/tmp/.X11-unix/X0` was deleted (XWayland kept listening on the unlinked path, plus `X0_`), so new X11 apps couldn't open `:0`. The orchestrator restored it with a hard link, `ln /tmp/.X11-unix/X0_ /tmp/.X11-unix/X0`, and `DISPLAY=:0 xprop -root` works again. Hyprland's next login recreates both names. See the lesson below.
   - **Live:** the service was restarted on `e7996aa`; `warden doctor` is all OK with focus `hyprland` and dry run on.
 
+- **Polish batch (2026-12-04, after Wave 6): three subagents plus the orchestrator's own fixes. Suite: 1803 passed, 3 skipped, 0 xfailed. `models.py` unchanged.**
+  - **"Model not answering" (`ec32d7e`, merged `953185c`).**
+    - `llm/health.py`: `watch()` wraps the daemon's judge and desk backends (and the fallback's members) into a `ModelHealth`: `unknown` / `ok` / `fallback` / `unavailable`.
+    - Reasons are fixed phrases that never quote the error: out of usage, rate-limited, not logged in, not found, timed out, can't be reached.
+    - `status --json` gains `model`. The bar adds the class `nomodel` or `fallback`, plus a tooltip line, during a session. `warden status` and doctor print a line.
+    - Fail-open behaviour is unchanged, and `release()` still reaches the real backend.
+    - `Wake.timed_out` was added, so a Claude Code wake that hits its deadline counts as a failure.
+    - The X11 desktop helpers (`i3bar`, `polybar`, `dunst`, ...) joined `SHELL_APPS`.
+  - **Plain-login grouping (`b8542d1`, merged `026e7a2`).**
+    - A login session's scope that runs a compositor or window manager named in `groups.DESKTOPS` is now split by process tree *beside* the app scopes.
+    - Sessions with no desktop never yield apps: ssh, a tty, or uwsm's leftovers.
+    - What runs the desktop is left out, whatever its name (`dbus-run-session sway`).
+    - `tests/fixtures/groups_golden.json` pins how the four real fixtures group, and it is byte-identical. The live app list here was unchanged.
+  - **README (`c190822`, merged `d1463d9`)**, plus corrections (`5e17ef9`).
+    - `overview.md` moved to `docs/archive/`.
+    - `evals/README.md` no longer calls the qwen cassettes "reference answers".
+  - **Orchestrator fixes:**
+    - **A site counts as in front only while a browser is the focused app** (`c83cfea`). Chromium doesn't always tell the extension it lost focus, so YouTube used to keep climbing the ladder while the user was in a terminal; a test showed notify, warn and redirect. Now, with a focus adapter, the compositor decides; without one, the extension's report stands. `apptable.BROWSERS` / `is_browser` replace explain's `SHELL_APPS`-minus-terminals.
+    - **More window managers and lock screens** (`d7faafb`). 29 more window managers are in `DESKTOPS`. Lock screens, idle daemons, `i3bar` and `i3nagbar` are in `SESSION_HELPERS`. Lock screens and idle daemons are also in `SHELL_APPS`, so they are on by rule even in an app scope, unless game-like.
+    - **Doctor's extension hint** names the token file instead of `python -m warden.browser --show-token`, which fails where Warden is a uv tool.
+  - **Live:** the service was restarted on `c6c65ab`; doctor is all OK and `status --json` carries `model`.
+
 ## Checkpoint C (done, 2026-12-03)
 - **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. It runs the editable install (`uv tool install -e .`) of this repo, so after a merge, `systemctl --user restart warden` puts the new code live. Restarting resumes an open session. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
 - **Session:** a 2-minute dry-run session went terminal → the Warden options page → YouTube (search, then a video) → Steam → Geometry Dash → terminal → game → game quit → Chromium → terminal. It is now the replay fixture `tests/fixtures/sessions/checkpoint_c/`; the only edit was the terminal title's user and host, changed to `user@host`.
@@ -160,15 +182,16 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
   - Background helpers (`wl-copy`, `udiskie`, `herdr`, `omarchy-hyprland-monitor-watch`) are settled by `[agent] background_apps` without a model call; browsers and terminals by rule too.
   - The `tab_change` detail carries the first report's title, which is often the loading placeholder ("youtube.com"). Read `Daemon` `tab_now` for the current title.
   - Focus on a terminal hosting several programs stays on the terminal.
-- **Extension:** the double-connect bug is fixed (Wave 6). Still open: in Checkpoint C the extension never reported Chromium losing focus, so a tab's `focused` flag can't be trusted alone; `warden summary` takes the focused app from the snapshot first.
+- **Extension:** the double-connect bug is fixed (Wave 6). Chromium doesn't always report losing focus. With a focus adapter that no longer matters (`apptable.tab_in_front`); without one (GNOME/KDE on Wayland), only the extension's word is available. Why Chromium misses it on Hyprland is not investigated.
 - **Portability (Chunk 17), still open:**
-  - On a plain login (Sway, i3 or `startx`, no uwsm), the process-tree fallback is used only when no app scope exists at all, so one self-scoped app (Chromium, Electron, Flatpak, `systemd-run`) hides every session-scope app until it exits. A strict xfail in `tests/test_groups_sway.py` records it.
-  - X11 desktop helpers (`i3bar`, `i3status`, `polybar`, `dunst`) aren't on the desktop-shell list the way `waybar` and `mako` are, so in a session without app scopes they go to the model.
+  - On a plain login, a window manager missing from `groups.DESKTOPS` leaves that session unsensed (fail open).
+  - Flatpak apps are named `bwrap`, after their top process.
+  - On Xfce without app scopes, the panel's subtree probably holds every app it launched (not run).
   - On a plain Sway login the service needs `SWAYSOCK` imported into the user manager, and a restart after Sway restarts (`docs/portability.md`).
   - GNOME and KDE (X11 and Wayland) are ✓\* in the table: reasoned, not run.
 - **Explain and summary (Chunk 18):** nothing writes `source="memory"` yet, so explain's "from memory" never appears. Check the summary's numbers against what the user remembers once real sessions log verdicts.
 - **Claude Code backend, things to watch:**
-  - When the subscription's usage limit runs out, judge wakes fail open (or go to qwen if `ollama serve` is running). Nothing in `warden status` or the bar shows it yet; the journal logs `llm fallback: ...` / `agent wake ... stopped: claude-code: ...`.
+  - When the subscription's usage limit runs out, judge wakes fail open (or go to qwen if `ollama serve` is running). `warden status`, the bar (`nomodel` / `fallback`) and doctor now show it; the journal logs `llm fallback: ...` / `agent wake ... stopped: claude-code: ...`.
   - The service finds `claude` through the user manager's PATH (mise's command-wrappers). If that changes, set `[llm.claude_code] command` to the full path; `warden doctor` says which binary it uses.
   - The prompt reaches Anthropic under the user's consumer account. claude.ai's "Help improve Claude" setting governs whether it may be used for training.
   - Tests use a stand-in `claude` (`tests/test_claude_code.py`) that drives the real `python -m warden.mcp`; Warden kills it at any moment, so it writes its log atomically.
@@ -178,25 +201,19 @@ Repo: `~/Projects/warden`, branch `main`. Plan: `docs/BUILD_PLAN.md` (chunks) an
 - **Known risks, not yet fixed** (the README's "Known limitations"; the original review is `docs/archive/overview-2026-12-03.md` §5): suspend/resume counts sleep as off-task time; a pid can be reused before SIGKILL/SIGCONT; one sequential action worker lets an `ask_user` block a thaw for ~65 s; `test_real_sigstop_and_sigcont_of_a_dummy` is flaky in the full suite (also on `main` before Chunk 13). The `test_procs` Ctrl-C flake is fixed (Wave 6).
 
 ## Next
-Chunks 1–18 are all done, 25 days ahead of the plan's dates (`BUILD_PLAN.md` §3). What's left is dogfooding, tuning and shipping (Dec 30–Jan 1).
+Chunks 1–18 and the polish batch are done. What's left is the user's part, dogfooding and shipping (Dec 30–Jan 1).
 
-1. **Polish batch (after Wave 6, in parallel, as subagents):**
-   - "Model unavailable" in `warden status`, the bar and doctor when Claude Code is out of usage or logged out, plus the X11 desktop helpers on the desktop-shell list.
-   - The plain-login grouping gap (the strict xfail), without changing uwsm/Hyprland grouping.
-   - `README.md`: install steps (including `claude` logged in), how Warden works (the harness, MCP, fail-open, privacy), the eval results and the portability table.
-2. **The user, in parallel:**
+1. **The user:**
    - Reload the extension in `chrome://extensions` (double-connect fix).
-   - Real study sessions under `warden start`, then `warden summary` and `warden explain` on them.
-   - Labelling 150–300 judge cases, the plan's "half the grade".
-   - Adding the override keybind (`docs/override.md`) and the bar entry (`docs/waybar.md`).
-   - Checking the "Help improve Claude" setting.
-3. **Dogfooding and tuning (Dec 25–29):**
-   - Real sessions in dry run, then decide with the user when to set `dry_run = false`. Freeze and close have never acted on a real session.
-   - Tune the thresholds from the traces.
-   - Why the extension doesn't report Chromium losing focus.
-4. **Ship (Dec 30–Jan 1):**
-   - Decide how the README presents Haiku's numbers (a committed live-run `results.md`, or recorded persona/profile cassettes plus a live judge run).
-   - A demo video.
+   - Decide for the README: a license (none yet), the demo video, the repository URL (no git remote yet; the clone line has a placeholder), and whether one labelled Haiku live-run table beside the reproducible qwen3:8b numbers is how Haiku's results should be shown.
+   - Real study sessions under `warden start` in dry run, then read them with `warden summary` and `warden explain`.
+   - Label 150–300 judge cases (`uv run warden-eval candidates`, then `accept`), the plan's "half the grade".
+   - Add the override keybind (`docs/override.md`) and the bar entry (`docs/waybar.md`, now with `nomodel`/`fallback` CSS).
+   - Check the "Help improve Claude" setting.
+2. **Dogfooding and tuning (Dec 25–29):**
+   - From real traces, tune the thresholds, then decide with the user when to set `dry_run = false`. Freeze and close have never acted on a real session.
+   - Check `warden summary`'s numbers against what the user remembers.
+3. **Ship:** the demo video, and the README's last decisions above.
 
 ## Orchestrator lessons
 - Never `cd` into a worktree at the top level of a command; use subshells or `git -C`.
