@@ -215,7 +215,8 @@ def test_detect_none_without_hyprctl(short_dir):
 
 def test_base_detect_returns_none_off_hyprland(monkeypatch):
     monkeypatch.delenv("HYPRLAND_INSTANCE_SIGNATURE", raising=False)
-    monkeypatch.delenv("SWAYSOCK", raising=False)  # run on a Sway desktop, Sway would answer
+    monkeypatch.delenv("SWAYSOCK", raising=False)  # on a Sway desktop, Sway would answer
+    monkeypatch.delenv("DISPLAY", raising=False)  # on an X11 desktop, X11 would answer
     assert base.detect() is None
 
 
@@ -224,7 +225,8 @@ def test_base_detect_fails_open_when_a_detector_raises(monkeypatch):
         raise RuntimeError("detector bug")
 
     monkeypatch.setattr(hyprland, "detect", boom)
-    monkeypatch.delenv("SWAYSOCK", raising=False)
+    monkeypatch.delenv("SWAYSOCK", raising=False)  # on a Sway desktop, Sway would answer
+    monkeypatch.delenv("DISPLAY", raising=False)  # on an X11 desktop, X11 would answer
     assert base.detect() is None
 
 

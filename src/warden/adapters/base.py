@@ -49,9 +49,10 @@ def detect() -> FocusAdapter | None:
 
     Each adapter module offers a no-argument ``detect()`` that returns its adapter only when
     its desktop is the one running. They are asked in order and the first answer wins:
-    Hyprland, then Sway (and i3, which speaks the same IPC), then plain X11 last, since a
-    Wayland session can set ``DISPLAY`` for XWayland too. A module without ``detect`` yet is
-    skipped, and one whose detection raises is logged and skipped.
+    Hyprland, then Sway, then X11 (any EWMH window manager, i3 included: i3's own IPC
+    carries no pids). X11 comes last and refuses a Wayland session, which sets ``DISPLAY``
+    for XWayland too. A module without ``detect`` is skipped, and one whose detection
+    raises is logged and skipped.
     """
     # imported here: the adapter modules import this one
     from warden.adapters import hyprland, sway, x11

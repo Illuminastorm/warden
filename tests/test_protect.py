@@ -91,6 +91,14 @@ def test_a_compositor_named_process_in_a_login_session_is_protected(game):
     assert not check(game[42443].model_copy(update={"cgroup": session, "name": "firefox"}))
 
 
+@pytest.mark.parametrize("name", ["picom", "compton", "xcompmgr"])
+def test_an_x11_compositor_in_a_login_session_is_protected(game, name):
+    # On X11 the compositor is a process of its own beside the window manager (AGENTS.md
+    # rule 2: never the compositor).
+    session = "/user.slice/user-1000.slice/session-2.scope"
+    assert check(game[42443].model_copy(update={"cgroup": session, "name": name}))
+
+
 def test_a_compositor_name_inside_an_app_scope_buys_no_protection(game):
     # Names are untrusted: a game calling itself "Hyprland" is still a game.
     assert not check(game[42443].model_copy(update={"name": "Hyprland"}))
