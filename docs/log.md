@@ -175,3 +175,8 @@ Per chunk: a `## date · chunk` heading, then three lines: built, decided, next.
 - Built: merged Chunks 20, 21 and 19 (in that order); black checkboxes; `ModelHealth.last_failure` typed as the daemon sends it; "End the session now?" before the desk's `end_session`; the window names itself `warden-window`, which `SHELL_APPS` settles on as "Warden itself"; README and HANDOFF.
 - Decided: the window is never judged (found live: it was sensed as "electron" and sent to the judge); the agents' usage-limit stop was resumed with SendMessage after the reset rather than restarted.
 - Next: the user tries `cd gui && npm start`; labelling through the Labels tab; decoration once the backend is done.
+
+## 2026-12-09 · Linux GUI startup
+- Built: `predev` and `prestart` run Electron's installer before electron-vite resolves its executable, so a fresh `npm ci` can launch the GUI.
+- Decided: keep Electron's own platform detection and cached-install check; the installer is a no-op after its platform binary is present.
+- Next: `cd gui && npm start` opens the window on Linux after a fresh dependency install.

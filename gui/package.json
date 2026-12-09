@@ -6,8 +6,10 @@
   "license": "UNLICENSED",
   "main": "out/main/index.js",
   "scripts": {
+    "predev": "node node_modules/electron/install.js",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "prestart": "node node_modules/electron/install.js",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
