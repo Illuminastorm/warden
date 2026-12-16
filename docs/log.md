@@ -180,3 +180,13 @@ Per chunk: a `## date · chunk` heading, then three lines: built, decided, next.
 - Built: `predev` and `prestart` run Electron's installer before electron-vite resolves its executable, so a fresh `npm ci` can launch the GUI.
 - Decided: keep Electron's own platform detection and cached-install check; the installer is a no-op after its platform binary is present.
 - Next: `cd gui && npm start` opens the window on Linux after a fresh dependency install.
+
+## 2026-12-09 · The window as a study notebook
+- Built: the GUI redesigned as a study app (dot-grid sheet, highlighter strokes per subject): Today (start with Warden or on your own, goal, streak, due tasks), Tracker (days, subjects, goal, log), Tasks; Warden's screens kept and restyled; notebook data in localStorage (`study/store.ts`).
+- Decided (with the user): redesign Warden's window rather than a separate app; tracker covers subject time, streak/goal, session history and tasks; the "Highlighter Study Notes" direction; where notebook data lives for good is still open (PRODUCT.md).
+- Next: try it with `cd gui && npm run build && npm start`; decide whether subjects/tasks/log move into the daemon.
+
+## 2026-12-09 · The notebook in the daemon, and the dev suite
+- Built: `warden.notebook` (`notebook.db`; `notebook` / `notebook_apply` with idempotent put/del/goal ops, all or none; the daemon closes a lesson's log entry when it ends) and the window's store syncing to it (localStorage copy + outbox, the old local notebook sent up once); `warden.dev` and the daemon's `dev_*` commands (scrypt password, the built-in one "grief"; tokens; test sessions marked `[test]` with their own dry run and model; forced verdicts, rungs through the actuators, and passes that use no override), `[dev]` config, `warden dev-hash`; the Ctrl+Shift+D panel; 28 pytest + 14 Vitest tests; live run on `gui/scripts/test-daemon.sh`.
+- Decided (with the user): a lesson is any session that isn't a test session; it locks the suite, revokes unlocks and runs on the config's dry run and model, so the dev settings only reach test sessions (rule 1 holds for every real session); the daemon, not the window, checks the password; `src/shared/api.ts` grew notebook and dev methods (additive) and `SessionStatus.test`.
+- Next: the notebook reply is one message under the 1 MiB reply cap (about 6000 log entries); a restarted daemon resumes a test session as a lesson (safe, but the suite stays locked until it ends); look at the panel on screen (only tested in jsdom).

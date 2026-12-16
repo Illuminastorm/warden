@@ -89,6 +89,10 @@ written out as a file::
                             # qwen3:8b and no more accurate; the judge keeps [llm.ollama] think
     reply_timeout_s = 20    # per model answer (with [llm] retries), instead of chat_timeout_s
 
+    [dev]                   # the window's dev suite (Ctrl+Shift+D); read by warden.dev
+    enabled = true          # false: the daemon refuses every dev command
+    password_hash = ""      # "" = the built-in password; or `warden dev-hash` to make one
+
 To add settings for another part of Warden, give it a ``<Name>Config`` section with
 defaults, add a field for it on ``Config``, and list its keys in the example above
 (``tests/test_config.py`` checks the example against the defaults).
@@ -276,6 +280,14 @@ class OverrideConfig(_Section):
         return self
 
 
+class DevConfig(_Section):
+    """The dev suite (``warden.dev``): test sessions, forced passes, verdicts and rungs, never
+    during a lesson."""
+
+    enabled: bool = True
+    password_hash: str = Field(default="", pattern=r"^(|scrypt\$[0-9a-f]+\$[0-9a-f]+)$")
+
+
 class Config(_Section):
     dry_run: bool = True
     escalation: EscalationConfig = Field(default_factory=EscalationConfig)
@@ -286,6 +298,7 @@ class Config(_Section):
     actions: ActionsConfig = Field(default_factory=ActionsConfig)
     agent: AgentConfig = Field(default_factory=AgentConfig)
     override: OverrideConfig = Field(default_factory=OverrideConfig)
+    dev: DevConfig = Field(default_factory=DevConfig)
 
 
 def default_config_path() -> Path:

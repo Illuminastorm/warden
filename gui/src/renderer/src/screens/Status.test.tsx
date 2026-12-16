@@ -83,7 +83,7 @@ describe("StatusScreen", () => {
     expect(screen.getByText("Focus: hyprland")).toBeInTheDocument();
     expect(screen.getByText("Browser extension: connected")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Start a session" }));
-    expect(go).toHaveBeenCalledWith("start");
+    expect(go).toHaveBeenCalledWith("today");
   });
 
   it("words a live daemon whose model isn't answering", async () => {

@@ -10,7 +10,9 @@
  * - `warden profile TASK DURATION --json` (Chunk 19);
  * - `warden summary --json` and `warden explain --json` (`src/warden/summary.py`,
  *   `src/warden/explain.py`);
- * - `evals/candidates.jsonl` and `warden-eval label` / `warden-eval accept --json` (Chunk 21).
+ * - `evals/candidates.jsonl` and `warden-eval label` / `warden-eval accept --json` (Chunk 21);
+ * - the study notebook (`notebook`, `notebook_apply`: `src/warden/notebook.py`) and the dev
+ *   suite (`dev_*`: `src/warden/dev.py`, the daemon's `_dev_command`).
  *
  * Times are Unix seconds (floats), as the daemon sends them. Text that came from the
  * desktop (app names, window titles, domains, reasons) is untrusted: render it as text,
@@ -77,6 +79,8 @@ export interface FocusedApp {
 
 export interface SessionStatus {
   id: string;
+  /** A test session from the dev suite; false (or absent, from an older daemon): a lesson. */
+  test?: boolean;
   task: string;
   minutes: number;
   started_at: number;
@@ -513,6 +517,83 @@ export interface AcceptReply {
   left: number;
 }
 
+// --- the study notebook (`notebook`, `notebook_apply`) ------------------------------------
+
+/** The highlighter colours a subject can take. */
+export const INKS = ["yellow", "mint", "pink", "blue", "lavender", "peach"] as const;
+export type Ink = (typeof INKS)[number];
+
+export interface Subject {
+  id: string;
+  name: string;
+  ink: Ink;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  subjectId: string | null;
+  /** YYYY-MM-DD, or null with no due date. */
+  due: string | null;
+  done: boolean;
+}
+
+/** One stretch of studying: with Warden (`warden` is its session id) or without. */
+export interface StudyLog {
+  id: string;
+  subjectId: string | null;
+  task: string;
+  start: number;
+  plannedS: number;
+  /** How long it lasted; null while it is still open. */
+  seconds: number | null;
+  warden: string | null;
+}
+
+export interface StudyData {
+  subjects: Subject[];
+  tasks: Task[];
+  log: StudyLog[];
+  goalMinutes: number;
+}
+
+/** One change to the notebook. Each is idempotent, so a queued one may be sent again. */
+export type StudyOp =
+  | { op: "put_subject"; subject: Subject }
+  | { op: "put_task"; task: Task }
+  | { op: "put_log"; entry: StudyLog }
+  | { op: "del_subject" | "del_task" | "del_log"; id: string }
+  | { op: "goal"; minutes: number };
+
+/** At most this many operations in one `notebookApply` (notebook.MAX_OPS). */
+export const MAX_OPS = 200;
+
+// --- the dev suite (`dev_*`) -----------------------------------------------------------------
+
+/** The model test sessions run on: the config's, the replay cassettes, or none at all. */
+export type DevModel = "configured" | "replay" | "none";
+
+export interface DevState {
+  /** The config file's `dry_run`: what every lesson runs on. */
+  config_dry_run: boolean;
+  /** Test sessions' own dry run; null: the config's. */
+  dry_run: boolean | null;
+  model: DevModel;
+  test_session: boolean;
+  /** Whether actions are only logged right now. */
+  effective_dry_run: boolean;
+}
+
+export interface DevSettings {
+  dry_run?: boolean | null;
+  model?: DevModel;
+}
+
+export interface DevUnlocked {
+  token: string;
+  dev: DevState;
+}
+
 // --- the bridge -------------------------------------------------------------------------
 
 /**
@@ -542,6 +623,21 @@ export interface WardenApi {
   /** `label` null clears it. */
   label(id: string, label: Label | null): Promise<Result<null>>;
   acceptLabels(): Promise<Result<AcceptReply>>;
+  notebook(): Promise<Result<StudyData>>;
+  /** At most MAX_OPS operations, applied all or none. */
+  notebookApply(ops: StudyOp[]): Promise<Result<{ applied: number }>>;
+  /** The daemon checks the password; refused while a lesson runs. */
+  devUnlock(password: string): Promise<Result<DevUnlocked>>;
+  devLock(token: string): Promise<Result<null>>;
+  devState(token: string): Promise<Result<DevState>>;
+  devSet(token: string, settings: DevSettings): Promise<Result<DevState>>;
+  /** Starts a test session (empty profile), which the dev settings apply to. */
+  devStart(token: string, task: string, minutes: number): Promise<Result<DevState>>;
+  /** A pass in the test session, counting against no override. */
+  devPass(token: string, key: string, minutes: number): Promise<Result<DevState>>;
+  devVerdict(token: string, key: string, verdict: VerdictValue): Promise<Result<DevState>>;
+  /** That rung's action now, through the actuators, honouring dry run. */
+  devRung(token: string, key: string, rung: Rung): Promise<Result<DevState>>;
 }
 
 /** The IPC channel per method: `warden:<method>`. */
@@ -560,6 +656,16 @@ export const METHODS = [
   "candidates",
   "label",
   "acceptLabels",
+  "notebook",
+  "notebookApply",
+  "devUnlock",
+  "devLock",
+  "devState",
+  "devSet",
+  "devStart",
+  "devPass",
+  "devVerdict",
+  "devRung",
 ] as const satisfies readonly (keyof WardenApi)[];
 
 export type Method = (typeof METHODS)[number];

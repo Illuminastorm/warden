@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { AppRow } from "../../../shared/api";
 import { clock } from "../format";
 
@@ -24,36 +25,45 @@ export function AppTable({
   onAsk: (key: string) => void;
 }) {
   if (apps.length === 0) return <p>No apps sensed yet.</p>;
+  const rows = sortApps(apps, blocked);
+  // A column every row leaves empty is left out, so the table fits the window.
+  const columns: { head: string; cell: (app: AppRow) => ReactNode; always?: boolean }[] = [
+    { head: "App", cell: (app) => app.name, always: true },
+    { head: "Focused", cell: (app) => (app.focused ? "yes" : "") },
+    { head: "Verdict", cell: (app) => app.verdict ?? "not judged", always: true },
+    { head: "Source", cell: (app) => app.source ?? "" },
+    { head: "Reason", cell: (app) => app.reason ?? "", always: true },
+    {
+      head: "Off-task since",
+      cell: (app) => (app.offtask_since === null ? "" : clock(app.offtask_since)),
+    },
+    { head: "Strikes", cell: (app) => (app.strikes > 0 ? app.strikes : "") },
+    { head: "Rung", cell: (app) => app.rung ?? "" },
+    { head: "Frozen", cell: (app) => (app.frozen ? (dryRun ? "would be" : "yes") : "") },
+    {
+      head: "Pass until",
+      cell: (app) => (app.pass_until === null ? "" : clock(app.pass_until)),
+    },
+  ];
+  const shown = columns.filter((c) => c.always || rows.some((app) => c.cell(app) !== ""));
   return (
-    <table>
+    <table className="apps">
       <thead>
         <tr>
-          <th scope="col">App</th>
-          <th scope="col">Focused</th>
-          <th scope="col">Verdict</th>
-          <th scope="col">Source</th>
-          <th scope="col">Reason</th>
-          <th scope="col">Off-task since</th>
-          <th scope="col">Strikes</th>
-          <th scope="col">Rung</th>
-          <th scope="col">Frozen</th>
-          <th scope="col">Pass until</th>
+          {shown.map((c) => (
+            <th key={c.head} scope="col">
+              {c.head}
+            </th>
+          ))}
           <th scope="col"></th>
         </tr>
       </thead>
       <tbody>
-        {sortApps(apps, blocked).map((app) => (
+        {rows.map((app) => (
           <tr key={app.key}>
-            <td>{app.name}</td>
-            <td>{app.focused ? "yes" : ""}</td>
-            <td>{app.verdict ?? "not judged"}</td>
-            <td>{app.source ?? ""}</td>
-            <td>{app.reason ?? ""}</td>
-            <td>{app.offtask_since === null ? "" : clock(app.offtask_since)}</td>
-            <td>{app.strikes > 0 ? app.strikes : ""}</td>
-            <td>{app.rung ?? ""}</td>
-            <td>{app.frozen ? (dryRun ? "would be" : "yes") : ""}</td>
-            <td>{app.pass_until === null ? "" : clock(app.pass_until)}</td>
+            {shown.map((c) => (
+              <td key={c.head}>{c.cell(app)}</td>
+            ))}
             {/* Plain layout: a button split over two lines reads as two. */}
             <td style={{ whiteSpace: "nowrap" }}>
               {blocked.has(app.key) ? (

@@ -212,7 +212,11 @@ def _rung(elapsed: float, strike: int, game: bool, config: EscalationConfig) -> 
     return rung
 
 
-def _action(kind: _Kind, key: str, task: str) -> Action:
+def message(kind: _Kind, task: str) -> str | None:
+    """The default text of a ``kind`` action in a session on ``task`` (None for a thaw)."""
     template = _MESSAGES.get(kind)
-    message = None if template is None else template.format(task=task)
-    return Action(kind=kind, app_id=key, message=message)
+    return None if template is None else template.format(task=task)
+
+
+def _action(kind: _Kind, key: str, task: str) -> Action:
+    return Action(kind=kind, app_id=key, message=message(kind, task))

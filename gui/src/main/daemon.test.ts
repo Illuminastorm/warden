@@ -231,6 +231,41 @@ describe("the commands", () => {
   });
 });
 
+describe("the notebook and the dev suite", () => {
+  it("relays the notebook and its operations", async () => {
+    const notebook = { subjects: [], tasks: [], log: [], goalMinutes: 120 };
+    const socketPath = await fakeDaemon((req) =>
+      req.cmd === "notebook" ? ok({ notebook }) : ok({ applied: 1 }),
+    );
+    const client = new DaemonClient({ socketPath });
+    expect(await client.notebook()).toEqual({ ok: true, value: notebook });
+    const op = { op: "goal" as const, minutes: 90 };
+    expect(await client.notebookApply([op])).toEqual({ ok: true, value: { applied: 1 } });
+    expect(requests.at(-1)).toEqual({ cmd: "notebook_apply", ops: [op] });
+  });
+
+  it("unlocks with the password and sends the token with each dev command", async () => {
+    const dev = { config_dry_run: true, dry_run: null, model: "none", test_session: false };
+    const socketPath = await fakeDaemon((req) =>
+      req.cmd === "dev_unlock"
+        ? req.password === "grief"
+          ? ok({ token: "tok", dev })
+          : JSON.stringify({ ok: false, error: "wrong password" })
+        : ok({ dev }),
+    );
+    const client = new DaemonClient({ socketPath });
+    expect(await client.devUnlock("nope")).toMatchObject({ ok: false, error: "wrong password" });
+    expect(await client.devUnlock("grief")).toEqual({ ok: true, value: { token: "tok", dev } });
+    expect(await client.dev("dev_rung", "tok", { key: "k", rung: "warn" })).toEqual({
+      ok: true,
+      value: dev,
+    });
+    expect(requests.at(-1)).toEqual({ cmd: "dev_rung", token: "tok", key: "k", rung: "warn" });
+    expect(await client.dev("dev_state", "tok", { cmd: "end" })).toMatchObject({ ok: true });
+    expect(requests.at(-1)?.cmd).toBe("dev_state"); // an argument can't change the cmd
+  });
+});
+
 describe("override_say", () => {
   const SAID = { text: "Why?", turn: 1, over: false, failed: null, decision: null };
 
