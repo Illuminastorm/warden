@@ -1,4 +1,4 @@
-# Warden: handoff (2026-12-04, after the window's wave)
+# Warden: handoff (2026-12-16, after the notebook merge)
 
 Repo: `~/Projects/warden`, branch `main`, public at https://github.com/Illuminastorm/warden (`origin`; only `main` and the tag `models-v1` are pushed). Plan: `docs/BUILD_PLAN.md` (chunks) and `docs/BUILD_RUNBOOK.md` (waves and orchestrator ground rules). Agent rules are in `AGENTS.md`; `CLAUDE.md` is a symlink to it. Build log: `docs/log.md`. `scripts/wave.sh` runs a wave's agents side by side in tmux; the runbook's last section explains it.
 
@@ -146,6 +146,11 @@ Repo: `~/Projects/warden`, branch `main`, public at https://github.com/Illuminas
   - **Live run (orchestrator):** a test daemon, a session whose profile forbids a dummy `steam` (a copy of `sleep` in its own scope). Every tab worked: steam went off-task, then notify and warn (dry run only logs), with a pass offered; Summary and Explain read the test database; Labels read the real `candidates.jsonl` without changing it.
   - **Found live and fixed:** Warden sensed its own window as an app named "electron" and woke the judge on it, so a real session could have frozen the window used to ask for a pass. The main process now sets `process.title = "warden-window"` (a symlink name doesn't stick: Electron resets it), and `SHELL_APPS` settles that name on by rule with the reason "Warden itself" (`62f08f5`, `4dd04e9`).
   - **Service:** restarted on the new code; `apps` answers.
+- **The study notebook and the dev suite (built 2026-12-09, merged 2026-12-16: `34b9fcb`, merge `e941cba`). Suite: 1864 passed, 3 skipped (pytest) and 268 passed, 2 skipped (Vitest). `models.py` unchanged.**
+  - **The window as a study notebook:** redesigned with the user in the "Highlighter Study Notes" direction (`DESIGN.md`, `PRODUCT.md`): Today, Tracker and Tasks tabs, Warden's own screens kept and restyled, Figtree and Gaegu bundled. The Impeccable design tool's own files (`.claude/`, `.github/`, `.impeccable/`) are not committed.
+  - **The notebook in the daemon:** `warden.notebook` (`notebook.db`; `notebook` / `notebook_apply`); the window keeps a localStorage copy and an outbox; the daemon closes a lesson's log entry when it ends.
+  - **The dev suite:** `warden.dev`, the daemon's `dev_*` commands and the Ctrl+Shift+D panel; test sessions only, and a lesson locks it. `[dev]` config and `warden dev-hash`. See `docs/log.md` (2026-12-09) and the README.
+  - **Service:** not restarted yet, so the running daemon doesn't answer the notebook or dev commands until `systemctl --user restart warden`.
 
 ## Checkpoint C (done, 2026-12-03)
 - **Setup:** the unit is installed with `systemctl --user link` and is enabled and running, with `ExecStopPost=warden thaw-all`. It runs the editable install (`uv tool install -e .`) of this repo, so after a merge, `systemctl --user restart warden` puts the new code live. Restarting resumes an open session. `warden doctor` is all OK: focus is hyprland, the amdgpu fdinfo works, the NVIDIA GPU is left asleep and the extension is connected.
@@ -224,7 +229,7 @@ Chunks 1–21 and the polish batch are done. What's left is the user's part, dog
 2. **Dogfooding and tuning (Dec 25–29):**
    - From real traces, tune the thresholds, then decide with the user when to set `dry_run = false`. Freeze and close have never acted on a real session.
    - Check `warden summary`'s numbers against what the user remembers.
-3. **The window, after the backend is done:** the decoration (the user wants colour and a mascot then). Open items:
+3. **The window:** the study-notebook redesign is merged (colour came with it; no mascot yet). Restart the service so the daemon serves the notebook, and look at the dev panel on screen (only tested in jsdom). Open items:
    - A distraction's Explain button guesses its time with `explain()` calls, because `summary.Distraction` has no time; a `first_off_ts` field would remove the lookups.
    - No desktop entry or Hyprland window rule yet.
    - On Wayland, the window's app_id is Electron's default.
