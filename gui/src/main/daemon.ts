@@ -24,6 +24,10 @@ import type {
   ProfileLists,
   Result,
   Status,
+  DevState,
+  DevUnlocked,
+  StudyData,
+  StudyOp,
 } from "../shared/api";
 
 export const NOT_RUNNING = "Warden isn't running.";
@@ -222,6 +226,37 @@ export class DaemonClient {
     this.sayTimeouts.delete(id);
     return shaped(await this.ask("override_close", { id }), (r) =>
       typeof r.closed === "boolean" ? { closed: r.closed } : undefined,
+    );
+  }
+
+  async notebook(): Promise<Result<StudyData>> {
+    return shaped(await this.ask("notebook"), (r) =>
+      isObject(r.notebook) ? (r.notebook as unknown as StudyData) : undefined,
+    );
+  }
+
+  async notebookApply(ops: StudyOp[]): Promise<Result<{ applied: number }>> {
+    return shaped(await this.ask("notebook_apply", { ops }), (r) =>
+      typeof r.applied === "number" ? { applied: r.applied } : undefined,
+    );
+  }
+
+  async devUnlock(password: string): Promise<Result<DevUnlocked>> {
+    return shaped(await this.ask("dev_unlock", { password }), (r) =>
+      typeof r.token === "string" && isObject(r.dev)
+        ? { token: r.token, dev: r.dev as unknown as DevState }
+        : undefined,
+    );
+  }
+
+  async devLock(token: string): Promise<Result<null>> {
+    return shaped(await this.ask("dev_lock", { token }), () => null);
+  }
+
+  /** Any other dev command: its reply's `dev` state. */
+  async dev(cmd: string, token: string, args: Record<string, unknown>): Promise<Result<DevState>> {
+    return shaped(await this.ask(cmd, { ...args, token }), (r) =>
+      isObject(r.dev) ? (r.dev as unknown as DevState) : undefined,
     );
   }
 

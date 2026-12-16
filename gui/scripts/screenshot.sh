@@ -5,7 +5,8 @@
 #
 #   npm run build && scripts/screenshot.sh TAB OUT.png
 #
-# TAB is status, start, override, summary, explain or labels. The window talks to the
+# TAB is today, tracker, tasks, summary, status, override, explain or labels. Pass
+# WARDEN_GUI_FAKE and WARDEN_GUI_STUDY through the environment for canned answers and notes. The window talks to the
 # daemon at $XDG_RUNTIME_DIR/warden.sock: set XDG_RUNTIME_DIR to a test daemon's
 # (scripts/test-daemon.sh), never leave it at the real one's unless the user asked.
 set -euo pipefail

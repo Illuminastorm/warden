@@ -44,7 +44,8 @@ nothing.
   ```
 
   and `systemctl --user restart warden` (a restart resumes an open session). Even then, close
-  sends SIGTERM only; SIGKILL needs `[actions] allow_kill = true` as well.
+  sends SIGTERM only; SIGKILL needs `[actions] allow_kill = true` as well. The window's dev
+  suite can turn dry run off for its own test sessions, never for a real one.
 - **Only your own session.** Warden reads only processes with your UID. It acts only on apps
   in your `app.slice` scopes, or, on desktops that start no app scopes, in your login
   session's scope. Everything else is protected: `system.slice`, user services,
@@ -240,6 +241,20 @@ npm start                           # the window, on the running daemon
 It runs as `warden-window`, which the judge settles on-task by rule, so Warden never acts on
 the window you ask for a pass in. `warden profile "task" 45m --json` (what its Start tab uses)
 compiles a profile and starts nothing.
+
+The window's study notebook (subjects, tasks, the study log and the daily goal) is kept by the
+daemon in `~/.local/share/warden/notebook.db`. The window keeps a copy and a queue of changes,
+so it works while the daemon is down and catches up when it's back, and the daemon closes a
+session's log entry itself when the session ends.
+
+**The dev suite** (Ctrl+Shift+D in the window, then the password) is for trying Warden out. It
+starts *test sessions* (their task is marked `[test]`), and for those only it can switch dry
+run on or off, run on the replay cassettes or no model at all, and force a verdict, a rung
+(through the actuators, honouring dry run) or a pass that uses no override. The daemon checks
+the password and refuses every dev command while a *lesson* (any other session) runs; a lesson
+also ends every unlock and always runs on `config.toml`'s settings. `[dev] enabled = false`
+turns it off; `warden dev-hash` makes a `[dev] password_hash` to replace the built-in password.
+It stops a student wandering in, not one who reads the source.
 
 **`record [DIR] [--session ID]`** writes a session to plain files (by default under
 `~/.local/share/warden/recordings/`) that tests and evals can replay. It holds window and tab

@@ -6,13 +6,15 @@
  *   `ELECTRON_RENDERER_URL` in development. Any other sender is refused.
  * - It checks every argument before relaying: types, and task ≤ 500 characters, minutes
  *   1-1440, reason ≤ 500, override text ≤ 2000, ids, `YYYY-MM-DD`, `HH:MM[:SS]`, window
- *   1-3600 s, a label. What a valid request may do is still the daemon's to decide.
+ *   1-3600 s, a label, notebook operations (at most MAX_OPS, each shaped as `StudyOp`), a dev
+ *   token, a verdict, a rung. What a valid request may do is still the daemon's to decide.
  * - Every failure is a `Result` error, never a throw.
  */
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, ipcMain } from "electron";
-import { channel, METHODS, type Method, type Result, type WardenApi } from "../shared/api";
+import { channel, MAX_OPS, METHODS, type Method, type Result, type WardenApi } from "../shared/api";
+import { isStudyOp } from "../shared/studyOps";
 import { Commands } from "./commands";
 import { DaemonClient, failed, isObject } from "./daemon";
 
@@ -30,6 +32,8 @@ const LISTS = ["allowed_apps", "allowed_domains", "keywords", "forbidden"] as co
 const OVERRIDE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const CANDIDATE_ID = /^[a-z0-9][a-z0-9._-]{0,79}$/; // evals/cases.py's _ID
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const DEV_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
+export const MAX_PASSWORD = 200;
 
 /** What the bridge reads of an `IpcMainInvokeEvent`: the frame that asked. */
 export interface SenderEvent {
@@ -145,6 +149,30 @@ const label: Check = (value) =>
     ? null
     : 'The label must be "on", "off" or none.';
 
+const studyOps: Check = (value) => {
+  if (!Array.isArray(value)) return "The notebook's changes must be a list.";
+  if (value.length > MAX_OPS) return `At most ${MAX_OPS} notebook changes at once.`;
+  return value.every(isStudyOp) ? null : "A notebook change is not valid.";
+};
+
+const devToken = matching(DEV_TOKEN, "The dev suite's token");
+
+const devSettings: Check = (value) => {
+  const bad = "The dev settings are not valid.";
+  if (!isObject(value)) return bad;
+  for (const [k, v] of Object.entries(value)) {
+    if (k === "dry_run" && (v === null || typeof v === "boolean")) continue;
+    if (k === "model" && (v === "configured" || v === "replay" || v === "none")) continue;
+    return bad;
+  }
+  return null;
+};
+
+const oneOf =
+  (what: string, allowed: readonly string[]): Check =>
+  (value) =>
+    typeof value === "string" && allowed.includes(value) ? null : `${what} is not valid.`;
+
 const task = text("The task", MAX_TASK);
 const minutes = whole("Minutes", 1, MAX_MINUTES);
 const overrideId = matching(OVERRIDE_ID, "The override conversation's id");
@@ -165,6 +193,16 @@ const ARGUMENTS: Record<Method, Check[]> = {
   candidates: [],
   label: [matching(CANDIDATE_ID, "The case's id"), label],
   acceptLabels: [],
+  notebook: [],
+  notebookApply: [studyOps],
+  devUnlock: [text("The password", MAX_PASSWORD)],
+  devLock: [devToken],
+  devState: [devToken],
+  devSet: [devToken, devSettings],
+  devStart: [devToken, task, minutes],
+  devPass: [devToken, key, whole("Minutes", 1, 240)],
+  devVerdict: [devToken, key, oneOf("The verdict", ["on", "off", "unsure"])],
+  devRung: [devToken, key, oneOf("The rung", ["notify", "warn", "freeze", "close"])],
 };
 
 /** Why `args` can't be relayed to `method`, or null when they can. */
@@ -199,6 +237,16 @@ export function liveApi(daemon = new DaemonClient(), commands = new Commands()):
     candidates: () => commands.candidates(),
     label: (id, l) => commands.label(id, l),
     acceptLabels: () => commands.acceptLabels(),
+    notebook: () => daemon.notebook(),
+    notebookApply: (ops) => daemon.notebookApply(ops),
+    devUnlock: (password) => daemon.devUnlock(password),
+    devLock: (token) => daemon.devLock(token),
+    devState: (token) => daemon.dev("dev_state", token, {}),
+    devSet: (token, settings) => daemon.dev("dev_set", token, { ...settings }),
+    devStart: (token, t, m) => daemon.dev("dev_start", token, { task: t, minutes: m }),
+    devPass: (token, k, m) => daemon.dev("dev_pass", token, { key: k, minutes: m }),
+    devVerdict: (token, k, v) => daemon.dev("dev_verdict", token, { key: k, verdict: v }),
+    devRung: (token, k, r) => daemon.dev("dev_rung", token, { key: k, rung: r }),
   };
 }
 

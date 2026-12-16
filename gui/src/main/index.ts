@@ -9,9 +9,13 @@
  * For checks without a desktop: WARDEN_GUI_TAB=<tab> opens that tab,
  * WARDEN_GUI_SCREENSHOT=<file.png> saves the window to that file and quits
  * (after WARDEN_GUI_SCREENSHOT_DELAY_MS, default 2000), and WARDEN_GUI_FAKE=<answers.json>
- * replaces the bridge with canned answers (./fake.ts).
+ * replaces the bridge with canned answers (./fake.ts). With canned answers the window keeps its
+ * storage in a throwaway folder, never the user's, and WARDEN_GUI_STUDY=<study.json> fills the
+ * study notebook (localStorage "warden.study.v1") with that file first.
  */
+import { mkdtempSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { app, BrowserWindow, Menu } from "electron";
 import { registerFake } from "./fake";
@@ -58,11 +62,21 @@ async function screenshot(win: BrowserWindow, file: string): Promise<void> {
 // nudged or frozen. Under Electron's own name, "electron", it would be judged like any app.
 process.title = "warden-window";
 Menu.setApplicationMenu(null);
+const fake = process.env.WARDEN_GUI_FAKE;
+if (fake) app.setPath("userData", mkdtempSync(join(tmpdir(), "warden-gui-fake-")));
 void app.whenReady().then(() => {
-  const fake = process.env.WARDEN_GUI_FAKE;
   if (fake) registerFake(fake);
   else registerBridge();
   const win = createWindow();
+  const study = process.env.WARDEN_GUI_STUDY;
+  if (fake && study) {
+    const text = readFileSync(study, "utf-8");
+    win.webContents.once("did-finish-load", () => {
+      // Reloaded from here: the page's own location.reload() counts as navigating, refused.
+      const seed = `localStorage.setItem("warden.study.v1", ${JSON.stringify(text)});`;
+      void win.webContents.executeJavaScript(seed).then(() => win.webContents.reload());
+    });
+  }
   const file = process.env.WARDEN_GUI_SCREENSHOT;
   if (file) {
     win.webContents.once("did-finish-load", () => void screenshot(win, file));

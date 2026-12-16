@@ -99,6 +99,7 @@ from warden.apptable import build, diff, focused_app, smooth, tab_in_front, tab_
 from warden.browser import BrowserServer, resolve_token
 from warden.config import Config
 from warden.control import ControlServer, default_socket_path
+from warden.dev import DevError, DevLock
 from warden.llm import Backend
 from warden.llm.health import ModelHealth, backend_names, watch
 from warden.models import (
@@ -112,6 +113,7 @@ from warden.models import (
     Trigger,
     Verdict,
 )
+from warden.notebook import Notebook, NotebookError, parse_ops
 from warden.redact import redact, redact_tab
 from warden.store import Store
 
@@ -177,6 +179,9 @@ class _Session:
     wakes: asyncio.Queue[tuple[Trigger, Scene]] = field(default_factory=asyncio.Queue)
     wordings: dict[str, str] = field(default_factory=dict)  # key -> the judge's nudge text
     override: "_Override | None" = None  # the override conversation going on, if any
+    test: bool = False  # a test session started from the dev suite; otherwise a lesson
+    llm: Backend | None = None  # the judge's model for this session
+    desk_llm: Backend | None = None  # the override desk's model for this session
 
 
 @dataclass
@@ -211,6 +216,8 @@ class Daemon:
         autotick: bool = True,
         llm: Backend | None = None,
         override_llm: Backend | None = None,
+        notebook: Notebook | None = None,
+        replay_llm: Backend | None = None,
     ) -> None:
         self.config = config
         self.store = store
@@ -240,6 +247,26 @@ class Daemon:
         self._browser_task: asyncio.Task[None] | None = None
         self._failures: dict[str, float] = {}  # what failed → when it was last logged
         self._focus_name: str | None = None  # the focus adapter this daemon's desktop has
+        self.notebook = notebook
+        # The dev suite (warden.dev): its lock, and what it sets for test sessions only.
+        self.dev = DevLock(config.dev.password_hash, clock)
+        self.dev_dry_run: bool | None = None  # None: the config's dry_run
+        self.dev_model: DevModel = "configured"
+        self._replay_arg = replay_llm
+        self._replay_llm: Backend | None = None
+
+    @property
+    def dry_run(self) -> bool:
+        """Whether actions are only logged: the config's ``dry_run``, unless a test session
+        runs and the dev suite set its own. A lesson always runs on the config's."""
+        session = self._session
+        if session is not None and session.test and self.dev_dry_run is not None:
+            return self.dev_dry_run
+        return self.config.dry_run
+
+    def lesson(self) -> bool:
+        """Whether a lesson (any session but a test session) is running."""
+        return self._session is not None and not self._session.test
 
     # --- running --------------------------------------------------------------------------
 
@@ -282,7 +309,8 @@ class Daemon:
         override answer) and let go of what the backends hold (the local model on the GPU,
         their temporary files), so nothing keeps working on the user's data. At the end of
         a session and when Warden stops."""
-        backends = {id(b): b for b in (self._llm, self._override_llm) if b is not None}
+        models = (self._llm, self._override_llm, self._replay_llm)
+        backends = {id(b): b for b in models if b is not None}
         for backend in backends.values():
             try:
                 await backend.release()
@@ -294,17 +322,20 @@ class Daemon:
     # --- sessions -------------------------------------------------------------------------
 
     async def start_session(
-        self, task: object, minutes: object, profile: object = None
+        self, task: object, minutes: object, profile: object = None, *, test: bool = False
     ) -> SessionState:
         """Start a session on ``task`` for ``minutes`` with the task ``profile``'s lists (an
         object; None for an empty profile). Raises ``SessionError`` when one is already
-        running or the arguments are no good."""
+        running or the arguments are no good. ``test``: a test session from the dev suite
+        (its task is marked "[test]"); otherwise it is a lesson, which locks the dev suite."""
         if self._session is not None:
             raise SessionError(
                 f'a session is already running ("{self._session.state.task.task}"); '
                 "end it with `warden end` first"
             )
         text = _clean_task(task)
+        if test:
+            text = f"{TEST_MARK} {text}"[:MAX_TASK]
         limit = self.config.daemon.max_minutes
         if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= limit:
             raise SessionError(f"minutes must be a whole number from 1 to {limit}")
@@ -329,7 +360,9 @@ class Daemon:
             len(task_profile.allowed_domains),
             len(task_profile.forbidden),
         )
-        self._begin(state)
+        if not test:
+            self.dev.lock()  # a lesson: every dev unlock ends here
+        self._begin(state, test=test)
         return state
 
     async def stop_session(self, reason: str = "warden stop") -> SessionState | None:
@@ -364,8 +397,12 @@ class Daemon:
         self._begin(live.state)
         return live.state
 
-    def _begin(self, state: SessionState) -> None:
-        session = _Session(state=state, began_at=self._clock())
+    def _begin(self, state: SessionState, *, test: bool = False) -> None:
+        session = _Session(state=state, began_at=self._clock(), test=test)
+        session.llm, session.desk_llm = self._llm, self._override_llm
+        if test and self.dev_model != "configured":
+            model = self._replay() if self.dev_model == "replay" else None
+            session.llm = session.desk_llm = model
         self._session = session
         self.model_health.reset()  # unknown until this session's first call
         adapter = self._detect_focus()
@@ -377,7 +414,7 @@ class Daemon:
             session.tab_now = redact_tab(latest)
             if latest.focused:
                 session.last_tab = session.tab_now
-        session.agent = Agent(self._llm, self.config.agent, clock=self._clock)
+        session.agent = Agent(session.llm, self.config.agent, clock=self._clock)
         session.tasks.append(asyncio.create_task(self._action_worker(session)))
         session.tasks.append(asyncio.create_task(self._wake_worker(session)))
         if self._autotick:
@@ -393,6 +430,13 @@ class Daemon:
         await self._quiet_models()
         state = session.state
         await self._store("end_session", state.session_id, ts=ts)
+        if self.notebook is not None and not session.test:
+            try:
+                await asyncio.to_thread(
+                    self.notebook.finish_session, state.session_id, ts - state.started_at
+                )
+            except Exception:
+                self._failed("notebook", "couldn't close the session's study-log entry")
         if by_user and ts < state.ends_at:
             await self._store(
                 "log_override",
@@ -593,7 +637,7 @@ class Daemon:
         result = await execute(
             action,
             table,
-            self.config.dry_run,
+            self.dry_run,
             state=session.state,
             now=now,
             config=self.config.actions,
@@ -605,7 +649,7 @@ class Daemon:
             session.state.session_id,
             action,
             ts=now,
-            dry_run=self.config.dry_run,
+            dry_run=self.dry_run,
             result=result,
         )
         key = action.app_id
@@ -639,7 +683,7 @@ class Daemon:
         for key in sorted(state.frozen):
             thaw = Action(kind="thaw", app_id=key)
             try:
-                result = await execute(thaw, table, self.config.dry_run, host=self._host)
+                result = await execute(thaw, table, self.dry_run, host=self._host)
             except Exception:
                 self._failed("thaw", f"thawing {key} failed")
                 continue
@@ -648,7 +692,7 @@ class Daemon:
                 state.session_id,
                 thaw,
                 ts=now,
-                dry_run=self.config.dry_run,
+                dry_run=self.dry_run,
                 result=result,
             )
         await self._thaw_leftovers(state.session_id)
@@ -791,7 +835,196 @@ class Daemon:
                 return {"ok": True, **await self._override_command(cmd, req)}
             except SessionError as e:
                 return {"ok": False, "error": str(e)}
+        if cmd in ("notebook", "notebook_apply"):
+            return await self._notebook_command(cmd, req)
+        if isinstance(cmd, str) and cmd.startswith("dev_"):
+            try:
+                return {"ok": True, **await self._dev_command(cmd, req)}
+            except (DevError, SessionError) as e:
+                return {"ok": False, "error": str(e)}
         return {"ok": False, "error": f"unknown command {str(cmd)[:40]!r}"}
+
+    # --- the study notebook -------------------------------------------------------------------
+
+    async def _notebook_command(self, cmd: str, req: dict[str, Any]) -> dict[str, Any]:
+        notebook = self.notebook
+        if notebook is None:
+            return {"ok": False, "error": "the study notebook isn't open"}
+        try:
+            if cmd == "notebook_apply":
+                ops = parse_ops(req.get("ops"))
+                await asyncio.to_thread(notebook.apply, ops)
+                return {"ok": True, "applied": len(ops)}
+            return {"ok": True, "notebook": await asyncio.to_thread(notebook.snapshot)}
+        except NotebookError as e:
+            return {"ok": False, "error": str(e)}
+
+    # --- the dev suite (warden.dev) -----------------------------------------------------------
+
+    async def _dev_command(self, cmd: str, req: dict[str, Any]) -> dict[str, Any]:
+        """A ``dev_*`` command. Refused while the suite is turned off in the config or a
+        lesson runs; every one but ``dev_unlock`` needs a token from ``dev_unlock``."""
+        if not self.config.dev.enabled:
+            raise DevError("the dev suite is turned off ([dev] enabled = false)")
+        if self.lesson():
+            raise DevError("a lesson is running: the dev suite is off until it ends")
+        if cmd == "dev_unlock":
+            token = self.dev.unlock(req.get("password"))
+            log.warning("dev suite unlocked")
+            return {"token": token, "dev": self.dev_state()}
+        token = req.get("token")
+        if cmd == "dev_lock":
+            self.dev.lock(token)
+            return {"locked": True}
+        self.dev.check(token)
+        if cmd == "dev_state":
+            pass
+        elif cmd == "dev_set":
+            self._dev_set(req)
+        elif cmd == "dev_start":
+            await self.start_session(req.get("task"), req.get("minutes"), None, test=True)
+            log.warning("dev suite: test session started")
+        elif cmd == "dev_pass":
+            await self._dev_pass(req.get("key"), req.get("minutes"))
+        elif cmd == "dev_verdict":
+            await self._dev_verdict(req.get("key"), req.get("verdict"))
+        elif cmd == "dev_rung":
+            await self._dev_rung(req.get("key"), req.get("rung"))
+        else:
+            raise DevError(f"unknown dev command {cmd[:40]!r}")
+        return {"dev": self.dev_state()}
+
+    def dev_state(self) -> dict[str, Any]:
+        """What the dev suite shows: its settings, and the test session if one runs."""
+        session = self._session
+        return {
+            "config_dry_run": self.config.dry_run,
+            "dry_run": self.dev_dry_run,
+            "model": self.dev_model,
+            "test_session": session is not None and session.test,
+            "effective_dry_run": self.dry_run,
+        }
+
+    def _dev_set(self, req: dict[str, Any]) -> None:
+        if "dry_run" in req:
+            value = req["dry_run"]
+            if value is not None and not isinstance(value, bool):
+                raise DevError("dry_run must be true, false or null (the config's)")
+            self.dev_dry_run = value
+            log.warning("dev suite: test sessions' dry_run set to %s", value)
+        if "model" in req:
+            model = req["model"]
+            if model not in _DEV_MODELS:
+                raise DevError(f"model must be one of {', '.join(sorted(_DEV_MODELS))}")
+            self.dev_model = model
+            log.warning("dev suite: test sessions' model set to %s", model)
+
+    def _test_session(self) -> _Session:
+        session = self._session
+        if session is None or not session.test:
+            raise DevError("start a test session first")
+        return session
+
+    async def _dev_pass(self, key: object, minutes: object) -> None:
+        """A pass for ``key``, whether it's blocked or not, counting against no override."""
+        session = self._test_session()
+        key = _dev_key(key)
+        limit = self.config.override.max_pass_minutes
+        if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= 240:
+            raise DevError("minutes must be a whole number from 1 to 240")
+        now = self._clock()
+        granted = Pass(app_id=key, until=now + minutes * 60, reason="forced in the dev suite")
+        state = session.state
+        session.state = state.model_copy(update={"passes": [*state.passes, granted]}, deep=True)
+        await self._store("log_session", session.state)
+        await self._store(
+            "log_override",
+            state.session_id,
+            ts=now,
+            app_id=key,
+            action="grant",
+            minutes=minutes,
+            reason=f"forced in the dev suite (the desk's limit is {limit} min)",
+        )
+
+    async def _dev_verdict(self, key: object, verdict: object) -> None:
+        session = self._test_session()
+        key = _dev_key(key)
+        if verdict not in ("on", "off", "unsure"):
+            raise DevError('verdict must be "on", "off" or "unsure"')
+        await self.add_verdict(
+            Verdict(
+                app_id=key,
+                ts=self._clock(),
+                verdict=verdict,
+                reason="forced in the dev suite",
+                source="user",
+                scope=self._scope(session, key),
+            )
+        )
+
+    async def _dev_rung(self, key: object, rung: object) -> None:
+        """Put ``key`` on ``rung`` now: an "off" verdict (so the policy holds it there) and
+        that rung's action, carried out through the actuators with dry run as it stands."""
+        session = self._test_session()
+        key = _dev_key(key)
+        if rung not in ("notify", "warn", "freeze", "close"):
+            raise DevError('rung must be "notify", "warn", "freeze" or "close"')
+        now = self._clock()
+        scope = self._scope(session, key)
+        forced = Verdict(
+            app_id=key,
+            ts=now,
+            verdict="off",
+            reason="forced in the dev suite",
+            source="user",
+            scope=scope,
+        )
+        await self._store("log_verdict", session.state.session_id, forced)
+        state = session.state
+        kind: Any = rung
+        if scope == "domain" and rung in ("freeze", "close"):
+            kind = "redirect_tab"
+        frozen = set(state.frozen)
+        if kind == "freeze":
+            frozen.add(key)
+        elif kind == "close":
+            frozen.discard(key)
+        session.state = state.model_copy(
+            update={
+                # In the state at once, not pending: the actuators check the verdict in force.
+                "verdicts": {**state.verdicts, key: forced},
+                "offtask_since": {**state.offtask_since, key: state.offtask_since.get(key, now)},
+                "strikes": {**state.strikes, key: max(1, state.strikes.get(key, 0))},
+                "ladder": {**state.ladder, key: rung},
+                "frozen": frozen,
+            },
+            deep=True,
+        )
+        await self._store("log_session", session.state)
+        message = policy.message(kind, state.task.task)
+        session.actions.put_nowait(Action(kind=kind, app_id=key, message=message))
+
+    def _scope(self, session: _Session, key: str) -> Literal["app", "domain"]:
+        """ "app" for a key in the app table, "domain" for a site."""
+        apps = {a.app_id for a in session.table.apps} if session.table is not None else set()
+        held = session.state.verdicts.get(key)
+        if key in apps:
+            return "app"
+        if held is not None:
+            return "domain" if held.scope == "domain" else "app"
+        return "domain" if "." in key and "/" not in key else "app"
+
+    def _replay(self) -> Backend:
+        """The replay backend (cassettes only; no network), made the first time it's asked."""
+        if self._replay_llm is None:
+            backend = self._replay_arg
+            if backend is None:
+                from warden.llm import make_backend
+
+                backend = make_backend(self.config.llm.model_copy(update={"backend": "replay"}))
+            self._replay_llm = watch(backend, self.model_health)
+        return self._replay_llm
 
     def status(self) -> dict[str, Any]:
         """What ``warden status`` shows, as JSON."""
@@ -800,7 +1033,7 @@ class Daemon:
         out: dict[str, Any] = {
             "pid": os.getpid(),
             "now": now,
-            "dry_run": self.config.dry_run,
+            "dry_run": self.dry_run,
             "tick_s": self.config.daemon.tick_s,
             "focus_adapter": self._focus_name,
             "browser": {
@@ -819,6 +1052,7 @@ class Daemon:
         names = _names(state, table)
         out["session"] = {
             "id": state.session_id,
+            "test": session.test,
             "task": state.task.task,
             "minutes": state.task.minutes,
             "started_at": state.started_at,
@@ -935,7 +1169,7 @@ class Daemon:
             )
         app = choices[key]
         conversation = Conversation(
-            self._override_llm, state=state, app=app, now=now, config=self.config.override
+            session.desk_llm, state=state, app=app, now=now, config=self.config.override
         )
         session.override = _Override(id=uuid.uuid4().hex, conversation=conversation)
         log.info("override opened for %s (%d left)", key, overrides_left(state))
@@ -1124,6 +1358,18 @@ def _names(state: SessionState, table: AppTable | None) -> dict[str, str]:
     apps = {} if table is None else {app.app_id: app.name for app in table.apps}
     keys = state.offtask_since.keys() | state.frozen | state.strikes.keys()
     return {key: apps.get(key, key) for key in sorted(keys)}
+
+
+TEST_MARK = "[test]"
+
+type DevModel = Literal["configured", "replay", "none"]
+_DEV_MODELS: frozenset[str] = frozenset({"configured", "replay", "none"})
+
+
+def _dev_key(key: object) -> str:
+    if not isinstance(key, str) or not key or len(key) > 512 or _CONTROL_CHARS.search(key):
+        raise DevError("name an app or a site")
+    return key
 
 
 _OVERRIDE_COMMANDS = frozenset(

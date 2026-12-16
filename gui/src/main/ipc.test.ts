@@ -63,6 +63,8 @@ beforeEach(() => {
 
 const LISTS = { allowed_apps: ["zathura"], allowed_domains: [], keywords: [], forbidden: [] };
 
+const TOKEN = "Zm9vYmFyYmF6cXV4cXV1eDEyMzQ1Njc4";
+
 /** A valid call of each method. */
 const GOOD: Record<Method, unknown[]> = {
   status: [],
@@ -79,6 +81,38 @@ const GOOD: Record<Method, unknown[]> = {
   candidates: [],
   label: ["steam-d17da338", null],
   acceptLabels: [],
+  notebook: [],
+  notebookApply: [
+    [
+      { op: "put_subject", subject: { id: "phy", name: "Physics", ink: "blue" } },
+      {
+        op: "put_task",
+        task: { id: "t1", title: "PS 6", subjectId: "phy", due: "2026-12-11", done: false },
+      },
+      {
+        op: "put_log",
+        entry: {
+          id: "e1",
+          subjectId: null,
+          task: "PS 6",
+          start: 1_796_400_000,
+          plannedS: 2700,
+          seconds: null,
+          warden: "3f2a9c1e",
+        },
+      },
+      { op: "del_task", id: "t2" },
+      { op: "goal", minutes: 90 },
+    ],
+  ],
+  devUnlock: ["grief"],
+  devLock: [TOKEN],
+  devState: [TOKEN],
+  devSet: [TOKEN, { dry_run: false, model: "replay" }],
+  devStart: [TOKEN, "try the ladder", 10],
+  devPass: [TOKEN, "www.youtube.com", 90],
+  devVerdict: [TOKEN, "www.youtube.com", "off"],
+  devRung: [TOKEN, String.raw`app-Hyprland-gtk\x2dlaunch-a2d6895d.scope`, "freeze"],
 };
 
 describe("the handlers", () => {
@@ -115,6 +149,27 @@ describe("the handlers", () => {
 describe("bad arguments", () => {
   const long = (n: number) => "x".repeat(n);
   const BAD: [Method, unknown[], string][] = [
+    ["notebookApply", ["ops"], "The notebook's changes must be a list."],
+    [
+      "notebookApply",
+      [Array(201).fill({ op: "del_task", id: "t" })],
+      "At most 200 notebook changes at once.",
+    ],
+    ["notebookApply", [[{ op: "drop" }]], "A notebook change is not valid."],
+    [
+      "notebookApply",
+      [[{ op: "put_subject", subject: { id: "p", name: "P", ink: "red" } }]],
+      "A notebook change is not valid.",
+    ],
+    ["notebookApply", [[{ op: "del_log", id: "../x" }]], "A notebook change is not valid."],
+    ["notebookApply", [[{ op: "goal", minutes: 2 }]], "A notebook change is not valid."],
+    ["devUnlock", [long(201)], "The password is too long (at most 200 characters)."],
+    ["devState", ["short"], "The dev suite's token is not valid."],
+    ["devSet", [TOKEN, { dry_run: "no" }], "The dev settings are not valid."],
+    ["devSet", [TOKEN, { verbose: true }], "The dev settings are not valid."],
+    ["devPass", [TOKEN, "steam", 241], "Minutes must be a whole number from 1 to 240."],
+    ["devVerdict", [TOKEN, "steam", "maybe"], "The verdict is not valid."],
+    ["devRung", [TOKEN, "steam", "explode"], "The rung is not valid."],
     ["status", ["extra"], "status takes 0 arguments."],
     ["start", ["essay", 45], "start takes 3 arguments."],
     ["start", [42, 45, null], "The task must be text."],

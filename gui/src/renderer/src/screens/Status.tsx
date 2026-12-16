@@ -51,7 +51,7 @@ export function StatusScreen({ go }: ScreenProps) {
       {now.session === null ? (
         <>
           <p>No session.</p>
-          <button type="button" onClick={() => go("start")}>
+          <button type="button" onClick={() => go("today")}>
             Start a session
           </button>
         </>

@@ -156,7 +156,9 @@ function DayView({ summary, ...links }: { summary: DaySummary } & Links) {
       </p>
       {summary.sessions.map((s) => (
         <section key={s.session_id}>
-          <h2>{sessionHead(s)}</h2>
+          <h2>
+            <SplitHead text={sessionHead(s)} />
+          </h2>
           <table>
             <tbody>
               <Row name="Length">{lengthText(s)}</Row>
@@ -287,6 +289,17 @@ function OverrideItems(props: { items: OverrideItem[] } & Links) {
           ))}
         </tbody>
       </table>
+    </>
+  );
+}
+
+/** The task in the heading's hand; the id and times after it in plain figures. */
+function SplitHead({ text }: { text: string }) {
+  const at = text.indexOf('" (') + 1;
+  if (at <= 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)} <span className="head-meta">{text.slice(at + 1)}</span>
     </>
   );
 }

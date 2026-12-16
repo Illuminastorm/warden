@@ -243,6 +243,10 @@ def _parser() -> argparse.ArgumentParser:
 
     thaw = sub.add_parser("thaw-all", help="thaw everything Warden froze")
     thaw.set_defaults(run=cmd_thaw_all)
+
+    # Not listed: makes a [dev] password_hash for the window's dev suite.
+    dev_hash = sub.add_parser("dev-hash")
+    dev_hash.set_defaults(run=cmd_dev_hash)
     return parser
 
 
@@ -258,6 +262,7 @@ def _duration_arg(text: str) -> int:
 
 def cmd_daemon(args: argparse.Namespace, socket_path: Path) -> int:
     from warden.daemon import Daemon
+    from warden.notebook import Notebook
     from warden.store import Store
 
     logging.basicConfig(
@@ -270,12 +275,24 @@ def cmd_daemon(args: argparse.Namespace, socket_path: Path) -> int:
         from warden.agent.override import desk_llm_config
         from warden.llm import make_backend
 
+        try:
+            notebook: Notebook | None = Notebook()
+        except Exception:  # fail open: Warden runs without the notebook
+            logging.getLogger("warden").exception("can't open the study notebook")
+            notebook = None
         with Store() as store:
             async with (
                 make_backend(config.llm, record=args.record) as llm,
                 make_backend(desk_llm_config(config), record=args.record) as desk,
             ):
-                daemon = Daemon(config, store, socket_path=socket_path, llm=llm, override_llm=desk)
+                daemon = Daemon(
+                    config,
+                    store,
+                    socket_path=socket_path,
+                    llm=llm,
+                    override_llm=desk,
+                    notebook=notebook,
+                )
                 loop = asyncio.get_running_loop()
                 for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
                     loop.add_signal_handler(sig, daemon.stop)
@@ -286,6 +303,20 @@ def cmd_daemon(args: argparse.Namespace, socket_path: Path) -> int:
     except (ControlError, ValueError) as e:  # ValueError: --record with the replay backend
         print(f"warden: {e}", file=sys.stderr)
         return 1
+    return 0
+
+
+def cmd_dev_hash(args: argparse.Namespace, socket_path: Path) -> int:
+    """Ask for a password twice and print its ``[dev] password_hash`` line."""
+    import getpass
+
+    from warden.dev import hash_password
+
+    first = getpass.getpass("dev suite password: ")
+    if not first or getpass.getpass("again: ") != first:
+        print("warden: the passwords are empty or don't match", file=sys.stderr)
+        return 1
+    print(f'password_hash = "{hash_password(first)}"')
     return 0
 
 
