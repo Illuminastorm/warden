@@ -32,7 +32,7 @@ from warden.agent.profile import SHELL_APPS, app_key
 from warden.apptable import to_prompt
 from warden.llm import Tool, ToolCall
 from warden.models import Action, App, AppTable, BrowserTab, SessionState, Verdict
-from warden.redact import redact
+from warden.redact import alias_map, redact
 
 MAX_REASON = 120
 MAX_MESSAGE = 140
@@ -66,6 +66,17 @@ class Scene:
         if self.tab is not None and self.tab.domain:
             keys.add(self.tab.domain)
         return keys
+
+    def to_model(self, text: str) -> str:
+        """``text`` with each app id that needs one replaced by its alias (``prompt_id``)."""
+        for real, alias in alias_map(app.app_id for app in self.table.apps).items():
+            text = text.replace(real, alias)
+        return text
+
+    def from_model(self, key: str) -> str:
+        """The real app id behind an alias the model used; anything else unchanged."""
+        back = {alias: real for real, alias in alias_map(a.app_id for a in self.table.apps).items()}
+        return back.get(key, key)
 
     def scope(self, key: str) -> Literal["app", "domain"]:
         if self.tab is not None and key == self.tab.domain and self.app(key) is None:
@@ -169,8 +180,12 @@ class Harness:
         elif call.name not in TOOL_NAMES:
             outcome = (f"refused: there is no tool {data(call.name)}", True)
         else:
+            args = dict(call.arguments)
+            if isinstance(args.get("app_id"), str):
+                args["app_id"] = self.scene.from_model(args["app_id"])
             try:
-                outcome = getattr(self, f"_{call.name}")(**call.arguments)
+                text, is_error = getattr(self, f"_{call.name}")(**args)
+                outcome = (self.scene.to_model(text), is_error)
             except TypeError:
                 outcome = ("refused: wrong arguments for this tool", True)
         self.calls.append((call, *outcome))

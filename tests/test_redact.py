@@ -3,7 +3,7 @@
 import pytest
 
 from warden.models import BrowserTab
-from warden.redact import MAX_TEXT, REDACTED, redact, redact_path, redact_tab, strip_url
+from warden.redact import MAX_TEXT, REDACTED, redact, redact_path, redact_tab, scrub, strip_url
 
 # --- strip_url ------------------------------------------------------------------------------
 
@@ -161,3 +161,17 @@ def test_redacted_text_is_clean_inside_a_prompt(title):
     assert scrub(once) == once
     prompt = json.dumps({"title": once})
     assert scrub(prompt) == prompt
+
+
+def test_prompt_id_aliases_only_ids_the_gate_would_refuse() -> None:
+    from warden.redact import alias_map, prompt_id
+
+    uuid = "tmux-spawn-68da2529-c438-439d-941a-9d224bde452e.scope"
+    assert prompt_id(uuid) == prompt_id(uuid)  # stable from wake to wake
+    assert prompt_id(uuid).startswith("tmux-spawn-") and prompt_id(uuid).endswith(".scope")
+    assert scrub(prompt_id(uuid)) == prompt_id(uuid)
+    other = "tmux-spawn-ac690421-3d93-4476-b763-07971780a933.scope"
+    assert prompt_id(other) != prompt_id(uuid)
+    for clean in ("steam", "app-firefox.scope", r"app-Hyprland-gtk\x2dlaunch-a2d6895d.scope"):
+        assert prompt_id(clean) == clean
+    assert alias_map([uuid, "steam"]) == {uuid: prompt_id(uuid)}

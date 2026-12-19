@@ -22,6 +22,7 @@ from warden.models import (
     Trigger,
     Verdict,
 )
+from warden.redact import prompt_id, scrub
 from warden.sensors.procs import load_fixture
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -453,6 +454,34 @@ async def test_what_reaches_the_model_passes_the_privacy_gate() -> None:
     )
     wake = await Agent(llm).handle(trigger("session_start"), scene(table("game"), tab=tab))
     assert wake.trace is not None and wake.trace.error is None  # check_private raised nothing
+
+
+async def test_an_app_id_holding_a_uuid_is_aliased_for_the_model_and_mapped_back() -> None:
+    # tmux puts each pane in "tmux-spawn-<uuid>.scope". The UUID looks like a secret to the
+    # privacy gate, which then refused every wake while one ran. The model sees an alias;
+    # its verdict lands on the real scope, which the actuators freeze by name.
+    real = "tmux-spawn-68da2529-c438-439d-941a-9d224bde452e.scope"
+    alias = prompt_id(real)
+    assert alias != real and scrub(alias) == alias
+    apps = AppTable(ts=T0, apps=[app(real, "geometrydash")])
+    llm = ScriptedBackend(
+        [
+            calls(("inspect_app", {"app_id": alias})),
+            calls(
+                verdict(alias, "off", "a game"),
+                ("notify", {"app_id": alias, "message": "Back to physics?"}),
+            ),
+            done(),
+        ]
+    )
+    wake = await Agent(llm).handle(trigger("new_app", real), scene(apps))
+    assert wake.trace is not None and wake.trace.error is None  # the gate let it through
+    [off] = wake.verdicts
+    assert (off.app_id, off.verdict) == (real, "off")
+    assert wake.messages == {real: "Back to physics?"}
+    sent = [m.content or "" for request in llm.requests for m in request.messages]
+    assert not any("68da2529" in text for text in sent)
+    assert json.loads(wake.trace.tool_calls[0].result)["app_id"] == alias
 
 
 # --- the prompt ------------------------------------------------------------------------------

@@ -21,7 +21,9 @@ not. Redaction is about privacy only: escaping text so it can't pose as instruct
 prompt builder's job (``warden.apptable.to_prompt``).
 """
 
+import hashlib
 import re
+from collections.abc import Iterable
 from urllib.parse import urlsplit, urlunsplit
 
 from warden.models import BrowserTab
@@ -94,6 +96,25 @@ def redact_path(path: str, limit: int = MAX_PATH) -> str:
     path = _CONTROL.sub("", re.split(r"[?#]", path, maxsplit=1)[0])
     segments = [seg if _scrub(seg) == seg else REDACTED for seg in path.split("/")]
     return _cap("/".join(segments), limit)
+
+
+def prompt_id(app_id: str) -> str:
+    """``app_id`` as a model sees it. Scope names can hold a random UUID
+    (``tmux-spawn-<uuid>.scope``) that ``scrub`` takes for a secret, which would make the
+    privacy gate refuse every prompt that lists the app. Such an id gets a short, stable
+    alias instead; the agent maps the alias back (``alias_map``). Clean ids are unchanged."""
+    if _scrub(app_id) == app_id:
+        return app_id
+    short = lambda m: hashlib.sha256(m[0].encode()).hexdigest()[:8]  # noqa: E731
+    alias = _HEX.sub(short, _UUID.sub(short, app_id))
+    if _scrub(alias) == alias:
+        return alias
+    return "app-" + hashlib.sha256(app_id.encode()).hexdigest()[:8]
+
+
+def alias_map(app_ids: Iterable[str]) -> dict[str, str]:
+    """Each id that needs an alias, mapped to it (``prompt_id``)."""
+    return {a: alias for a in app_ids if (alias := prompt_id(a)) != a}
 
 
 def redact_tab(tab: BrowserTab) -> BrowserTab:

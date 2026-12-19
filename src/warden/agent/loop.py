@@ -213,7 +213,7 @@ class Agent:
             shown = {"domain": tab.domain, "path": tab.path, "title": redact(tab.title)}
             blocks.append(f"<tab>\n{data(shown)}\n</tab>")
         blocks.append(f"<judge>\n{data(judge)}\n</judge>")
-        return [Message.system(system_prompt()), Message.user("\n\n".join(blocks))]
+        return [Message.system(system_prompt()), Message.user(scene.to_model("\n\n".join(blocks)))]
 
     async def _wake(
         self, trigger: Trigger, scene: Scene, judge: list[str]
