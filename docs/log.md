@@ -195,3 +195,8 @@ Per chunk: a `## date · chunk` heading, then three lines: built, decided, next.
 - Built: `warden.redact.prompt_id` / `alias_map` (an app id that `scrub` would change, such as tmux's `tmux-spawn-<uuid>.scope`, gets a short stable alias); the wake message and every tool result show aliases, and the harness maps an alias in a tool's `app_id` back to the real id; 2 tests (`test_agent`, `test_redact`).
 - Found live, with dry run off: while two tmux panes ran, the privacy gate refused every wake (`LLMPrivacyError` on message 1), so only rules and the task profile judged; it failed open as designed. The override chat sends no app id, so it needed nothing.
 - Next: `scripts/warden-ui.sh` (commit c249cb2) needs the window built once; watch the journal for `LLMPrivacyError` in the next live session.
+
+## 2026-12-19 · A blocked site stays blocked
+- Built: `policy.step` holds a web key whose tab was sent to the blocked page, as it holds a frozen app: out of sight its rung is kept, and back in sight while still off-task it gets `redirect_tab` at once (no grace period, no new strike); a pass, an "on" verdict or the session's end releases it; 2 ladder cases in `test_policy`.
+- Found live: the redirect took the site out of sight, which ended its episode, so the browser's Back button brought YouTube back for a fresh 20 s grace and a climb from the bottom. Also found: omarchy shell's Do Not Disturb silences Warden's notifications, critical ones included.
+- Next: decide whether Warden's warning should reach the user under Do Not Disturb (bar module, the window); the extension could also block a held domain itself, between ticks.

@@ -354,6 +354,30 @@ CASES = [
         id="web-key-redirected-not-frozen",
     ),
     pytest.param(
+        A({0: [off(VIDEO, scope="domain")]}, ticks=range(201), away={VIDEO: [(121, 150)]}),
+        [
+            (20, "notify", VIDEO),
+            (60, "warn", VIDEO),
+            (120, "redirect_tab", VIDEO),
+            (150, "redirect_tab", VIDEO),
+        ],
+        {VIDEO: 1},
+        set(),
+        id="web-key-redirected-is-held-and-redirected-again-on-return",
+    ),
+    pytest.param(
+        A(
+            {0: [off(VIDEO, scope="domain")]},
+            ticks=range(201),
+            away={VIDEO: [(121, 150)]},
+            grants={140: pass_for(VIDEO, 400)},
+        ),
+        [(20, "notify", VIDEO), (60, "warn", VIDEO), (120, "redirect_tab", VIDEO)],
+        {VIDEO: 1},
+        set(),
+        id="a-pass-releases-a-redirected-web-key",
+    ),
+    pytest.param(
         A({0: [off()]}, ticks=range(401), away={CHAT: [(150, 160)]}),
         [(20, "notify", CHAT), (60, "warn", CHAT), (120, "freeze", CHAT)],
         {CHAT: 1},

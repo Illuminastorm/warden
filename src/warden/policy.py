@@ -31,7 +31,11 @@ The ladder
 
     With ``close_games``, a confirmed game (``games``) is closed where another app would be
     frozen. Time alone never closes anything else. A web key gets ``redirect_tab`` where an
-    app would be frozen or closed, and never enters ``frozen``. ``SessionState.ladder``
+    app would be frozen or closed, and never enters ``frozen``. Like a frozen app, a site sent
+    to the blocked page is held: out of sight (its tab is on the blocked page, or the user
+    went elsewhere) its rung is kept, and if it comes back while still off-task it is
+    redirected again at once, with no new grace period or strike. A pass, an ``"on"``
+    verdict or the session's end releases it. ``SessionState.ladder``
     holds the highest rung sent in each open episode, and is dropped when the episode ends.
     A step sends at most one escalation per key: the rung due, if it is above the rung in
     ``ladder``, so a late step goes straight to the highest rung due, and a daemon that
@@ -82,6 +86,9 @@ _RUNG_KINDS: dict[_Rung, _Step] = {
     _Rung.CLOSE: "close",
 }
 _RUNGS: dict[_Step, _Rung] = {kind: rung for rung, kind in _RUNG_KINDS.items()}
+_BLOCKED = frozenset(
+    {_RUNG_KINDS[_Rung.FREEZE], _RUNG_KINDS[_Rung.CLOSE]}
+)  # rungs a redirect stood for
 
 # The task text is the user's own; it fills a fixed template and is never a template itself.
 _MESSAGES: dict[_Kind, str] = {
@@ -151,14 +158,24 @@ def step(
         if became_unsure and running and here and key not in excused:
             actions.append(_action("ask_user", key, task))
 
-        if not (justified and here):
+        web = verdict is not None and verdict.scope == "domain"
+        blocked = web and ladder.get(key) in _BLOCKED  # its tab was sent to the blocked page
+        if not justified:
             offtask.pop(key, None)  # not off-task now: any episode is over
             ladder.pop(key, None)
+            continue
+        if not here:
+            offtask.pop(key, None)
+            if not blocked:  # a blocked site stays held while out of sight
+                ladder.pop(key, None)
             continue
         if key not in offtask:
             if key in frozen:
                 continue  # held: a frozen key is not escalated again
             offtask[key] = float(now)  # a new episode
+            if blocked:  # back on a blocked site: straight back to the blocked page
+                actions.append(_action("redirect_tab", key, task))
+                continue
 
         start = offtask[key]
         if now < start + config.notify_after_s:
@@ -174,7 +191,6 @@ def step(
             continue
 
         ladder[key] = _RUNG_KINDS[due]
-        web = verdict is not None and verdict.scope == "domain"
         if web and due >= _Rung.FREEZE:
             actions.append(_action("redirect_tab", key, task))
             continue
