@@ -294,16 +294,16 @@ async def test_the_site_in_front_gets_a_row(rig):
     await rig.daemon.start_session("essay", 45)
     await rig.tick()
     await rig.focus_on(CHROMIUM_PID)
-    await rig.daemon.on_tab(tab("youtube.com", rig.clock.now))
-    await rig.judge("youtube.com", scope="domain")
+    await rig.daemon.on_tab(tab("netflix.com", rig.clock.now))
+    await rig.judge("netflix.com", scope="domain")
     await rig.run_for(24)
     reply = rig.daemon.apps()
     site = reply["apps"][-1]
     assert set(site) == ROW_KEYS
     assert site == {
-        "key": "youtube.com",
+        "key": "netflix.com",
         "kind": "site",
-        "name": "youtube.com",
+        "name": "netflix.com",
         "focused": True,
         "title": "A video",
         "cpu_pct": None,
@@ -327,12 +327,12 @@ async def test_a_site_behind_another_app_or_in_a_background_tab_gets_no_row(rig)
     await rig.daemon.start_session("essay", 45)
     await rig.tick()
     await rig.focus_on(FOOT_PID)  # a terminal in front; the extension's "focused" is stale
-    await rig.daemon.on_tab(tab("youtube.com", rig.clock.now))
-    assert "youtube.com" not in rig.rows()
+    await rig.daemon.on_tab(tab("netflix.com", rig.clock.now))
+    assert "netflix.com" not in rig.rows()
     await rig.focus_on(CHROMIUM_PID)
-    assert "youtube.com" in rig.rows()
-    await rig.daemon.on_tab(tab("youtube.com", rig.clock.now, focused=False))
-    assert "youtube.com" not in rig.rows()
+    assert "netflix.com" in rig.rows()
+    await rig.daemon.on_tab(tab("netflix.com", rig.clock.now, focused=False))
+    assert "netflix.com" not in rig.rows()
 
 
 async def test_apps_only_reads(rig):

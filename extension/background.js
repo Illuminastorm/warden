@@ -109,7 +109,9 @@ function describe(tab, focused) {
   } catch {
     // not a URL: report as a browser page
   }
-  return { type: "tab", tab_id: tab.id, domain, path, title: tab.title || "", focused };
+  // audible: the tab is playing sound, so it counts even when the browser isn't in front.
+  const audible = Boolean(tab.audible);
+  return { type: "tab", tab_id: tab.id, domain, path, title: tab.title || "", focused, audible };
 }
 
 async function reportActiveTab() {
@@ -138,7 +140,8 @@ async function redirect(tabId, task) {
 
 chrome.tabs.onActivated.addListener(reportActiveTab);
 chrome.tabs.onUpdated.addListener((_id, change, tab) => {
-  if (tab.active && (change.url || change.title || change.status === "complete")) reportActiveTab();
+  const changed = change.url || change.title || change.status === "complete";
+  if (tab.active && (changed || change.audible !== undefined)) reportActiveTab();
 });
 chrome.windows.onFocusChanged.addListener(reportActiveTab);
 

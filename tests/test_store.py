@@ -609,6 +609,7 @@ def test_event_data_can_be_a_model_a_dataclass_or_a_mapping(tmp_path):
             "title": "Kinematics — Wikipedia",
             "tab_id": 17,
             "focused": True,
+            "audible": False,
         },
         {"pid": 4242, "title": "ELDEN RING™", "ts": T0 + 60},
         {"pid": 2101, "title": None, "ts": T0 + 90},

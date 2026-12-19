@@ -54,6 +54,7 @@ written out as a file::
     port = 8765             # always bound to 127.0.0.1
     token = ""              # shared with the extension; "" = generated into browser-token
                             # next to this file (see warden.browser)
+    page_sites = ["youtube.com"]  # judged page by page (path and title), not as one site
 
     [triggers]              # what wakes Warden up; read by warden.apptable (Chunk 4)
     smoothing_s = 5         # CPU and GPU use are smoothed over about this long (0 = not at all)
@@ -206,6 +207,9 @@ class BrowserConfig(_Section):
 
     port: int = Field(default=8765, ge=1, le=65535)
     token: str = ""
+    # Sites judged page by page (by path and title), not as a whole: a study video and a
+    # distraction share one domain there. A subdomain counts (www.youtube.com).
+    page_sites: list[str] = Field(default_factory=lambda: ["youtube.com"])
 
     @model_validator(mode="after")
     def _token_long_enough(self) -> Self:

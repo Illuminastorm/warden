@@ -462,3 +462,14 @@ def test_cli_runs_with_stdin_that_cannot_be_polled(tmp_path: Path) -> None:
     finally:
         proc.terminate()
         proc.wait(timeout=5)
+
+
+async def test_a_tab_playing_sound_says_so(server: BrowserServer) -> None:
+    async with connect(url(server), origin=EXT_ORIGIN) as ws:
+        assert await hello(ws) == {"type": "hello_ok"}
+        await ws.send(tab_msg(focused=False, audible=True))
+        playing = await next_tab(server)
+        await ws.send(tab_msg(tab_id=8))  # an older extension: no "audible"
+        older = await next_tab(server)
+    assert (playing.focused, playing.audible) == (False, True)
+    assert older.audible is False

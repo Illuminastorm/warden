@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { AppRow, DevModel, DevState, Result, Rung, VerdictValue } from "../../../shared/api";
 import { useApi } from "../api";
+import { Checks } from "./Checks";
 import { countdown } from "../format";
 import { usePolled } from "../hooks";
 import { errorText } from "../session/words";
@@ -46,9 +47,12 @@ export function DevSuite({
   else if (!status.result.ok) body = <p className="note warn">{errorText(status.result)}</p>;
   else if (lesson) {
     body = (
-      <p className="note" role="status">
-        A lesson is running. The dev suite is off until it ends.
-      </p>
+      <>
+        <p className="note" role="status">
+          A lesson is running. The dev suite is off until it ends.
+        </p>
+        {live?.session && <Checks session={live.session} />}
+      </>
     );
   } else if (token === null) body = <Unlock onUnlocked={setToken} />;
   else {
@@ -61,6 +65,7 @@ export function DevSuite({
       />
     );
   }
+  const checks = !lesson && token !== null && live?.session ? live.session : null;
 
   return (
     <div className="dev-backdrop" onClick={onClose}>
@@ -78,6 +83,7 @@ export function DevSuite({
           </button>
         </header>
         {body}
+        {checks && <Checks session={checks} />}
       </section>
     </div>
   );

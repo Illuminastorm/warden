@@ -282,20 +282,72 @@ def _spike(old: App, new: App, config: TriggersConfig) -> str | None:
 # --- tab_trigger ----------------------------------------------------------------------------
 
 
-def tab_trigger(last: BrowserTab | None, tab: BrowserTab) -> Trigger | None:
-    """``tab_change`` when the user is looking at a web page on another domain than the
-    last focused tab report (``last``), else None. A report from an unfocused browser
-    window or of a browser page (``domain == ""``: new tab, settings) gives none.
+PAGE_SITES: Final[tuple[str, ...]] = ()  # none unless asked; [browser] page_sites names them
+PAGE_SEP: Final = " · "  # between a page key's path and its title
+_PAGE_TITLE_MAX = 100
+_UNREAD = re.compile(r"^\(\d+\+?\)\s*")  # "(3) " : a site's unread count, not the page
+_SITE_SUFFIX = re.compile(r"(?:^|\s+[-\u2013|]\s+)YouTube\s*$")  # the site's name, not the page
 
-    ``app_id`` is the domain, the key verdicts on web pages use (``Verdict.scope ==
-    "domain"``); ``detail`` holds the tab id and the redacted path and title.
+
+def is_page_site(domain: str, page_sites: Iterable[str] = PAGE_SITES) -> bool:
+    """Whether ``domain`` is one of ``page_sites`` or a subdomain of one."""
+    domain = domain.lower().rstrip(".")
+    return any(domain == s or domain.endswith("." + s) for s in page_sites)
+
+
+def web_key(tab: BrowserTab, page_sites: Iterable[str] = PAGE_SITES) -> str:
+    """The key verdicts on the page ``tab`` shows use: its domain (``Verdict.scope ==
+    "domain"``), or on a page site its domain, path and title, ``www.youtube.com/watch ·
+    Dynamic programming`` (``scope == "page"``), so each video is judged on its own. ""
+    for a browser page (new tab, settings). ``tab`` is redacted already."""
+    if not tab.domain:
+        return ""
+    if not is_page_site(tab.domain, page_sites):
+        return tab.domain
+    title = _SITE_SUFFIX.sub("", _UNREAD.sub("", " ".join(tab.title.split())))
+    if len(title) > _PAGE_TITLE_MAX:
+        title = title[: _PAGE_TITLE_MAX - 1] + "…"
+    page = f"{tab.domain}{tab.path or '/'}"
+    return f"{page}{PAGE_SEP}{title}" if title else page
+
+
+def is_page_key(key: str) -> bool:
+    """Whether ``key`` names one page of a site (``web_key`` on a page site)."""
+    host = key.split("/", 1)[0]
+    return "/" in key and "." in host and " " not in host
+
+
+def key_domain(key: str) -> str:
+    """The domain a web key is about."""
+    return key.split("/", 1)[0]
+
+
+def tab_counts(tab: BrowserTab, *, in_front: bool) -> bool:
+    """Whether ``tab`` is what the user is on: the focused tab of a browser in front
+    (``tab_in_front``), or a tab playing sound wherever it is (a video on a second monitor
+    while the user types on the first). A silent tab behind another app doesn't count."""
+    return (tab.focused and in_front) or tab.audible
+
+
+def tab_trigger(
+    last: BrowserTab | None, tab: BrowserTab, page_sites: Iterable[str] = PAGE_SITES
+) -> Trigger | None:
+    """``tab_change`` when the user is looking at another web page than the last focused
+    tab report (``last``): another domain, or on a page site another page. Else None. A
+    report from an unfocused browser window or of a browser page (``domain == ""``: new
+    tab, settings) gives none, unless it is playing sound (``tab_counts``).
+
+    ``app_id`` is the page's ``web_key``; ``detail`` holds the tab id and the redacted path
+    and title.
     """
-    if not tab.focused or not tab.domain:
+    sites = tuple(page_sites)
+    key = web_key(tab, sites)
+    if not (tab.focused or tab.audible) or not key:
         return None
-    if last is not None and last.domain == tab.domain:
+    if last is not None and web_key(last, sites) == key:
         return None
     detail = {"tab_id": tab.tab_id, "path": redact_path(tab.path), "title": redact(tab.title)}
-    return Trigger(kind="tab_change", app_id=tab.domain, ts=tab.ts, detail=detail)
+    return Trigger(kind="tab_change", app_id=key, ts=tab.ts, detail=detail)
 
 
 # --- to_prompt ------------------------------------------------------------------------------

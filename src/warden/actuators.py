@@ -32,7 +32,8 @@ What each action does:
 - redirect_tab: the browser extension sends the tab to ``blocked.html``
   (``BrowserServer.send_action``), which needs ``action.tab_id``.
 
-A *web key* (a domain whose verdict in ``state`` has ``scope == "domain"``) is no app:
+A *web key* (a domain or one page of a site: a verdict in ``state`` with ``scope`` "domain"
+or "page") is no app:
 notify, warn and ask_user name the site instead, and nothing but redirect_tab acts on it.
 
 Every freeze is written to a ledger (``$XDG_RUNTIME_DIR/warden/frozen.json``) *before* it
@@ -217,7 +218,7 @@ def _is_web(action: Action, state: SessionState | None) -> bool:
     if state is None or action.app_id is None:
         return False
     verdict = state.verdicts.get(action.app_id)
-    return verdict is not None and verdict.scope == "domain"
+    return verdict is not None and verdict.scope in ("domain", "page")
 
 
 def _stale(action: Action, state: SessionState | None, now: float) -> str | None:

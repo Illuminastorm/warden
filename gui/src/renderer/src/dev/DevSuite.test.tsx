@@ -6,6 +6,7 @@ import type { DevState, WardenApi } from "../../../shared/api";
 import { ApiProvider } from "../api";
 import { App } from "../App";
 import { failed, fakeApi, ok, sampleSession, sampleStatus } from "../test/fakeApi";
+import { sampleExplanation } from "../history/samples";
 import { DevSuite } from "./DevSuite";
 
 const TOKEN = "Zm9vYmFyYmF6cXV4cXV1eDEyMzQ1Njc4";
@@ -53,6 +54,61 @@ describe("DevSuite", () => {
     });
     show(api);
     expect(await screen.findByText(/A lesson is running/)).toBeVisible();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+  });
+
+  it("shows a lesson's checks and verdicts, read-only, while the rest stays off", async () => {
+    const id = "3f2a9c1e";
+    const video = "www.youtube.com/watch · Fortnite montage";
+    const explain = vi.fn(async () =>
+      ok(
+        sampleExplanation({
+          entries: [
+            {
+              ts: 1,
+              session_id: id,
+              kind: "trigger",
+              trigger: "focus_change",
+              key: "chromium",
+              name: "chromium",
+              detail: {},
+              wake: null,
+            },
+            {
+              ts: 2,
+              session_id: id,
+              kind: "verdict",
+              key: video,
+              name: video,
+              verdict: "off",
+              source: "agent",
+              reason: "entertainment, unrelated to CSES",
+              scope: "page",
+            },
+            {
+              ts: 3,
+              session_id: "another",
+              kind: "verdict",
+              key: "elsewhere.example",
+              name: "elsewhere.example",
+              verdict: "on",
+              source: "agent",
+              reason: "an older session",
+              scope: "domain",
+            },
+          ],
+        }),
+      ),
+    );
+    const api = fakeApi({
+      status: async () => ok(sampleStatus({ session: sampleSession({ id, test: false }) })),
+      explain,
+    });
+    show(api);
+    expect(await screen.findByText(/A lesson is running/)).toBeVisible();
+    expect(await screen.findByText(/entertainment, unrelated to CSES/)).toBeVisible();
+    expect(screen.queryByText(/an older session/)).toBeNull(); // another session's
+    expect(screen.queryByText(/chromium/)).toBeNull(); // focus moves are left out
     expect(screen.queryByLabelText("Password")).toBeNull();
   });
 

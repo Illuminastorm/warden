@@ -185,7 +185,7 @@ async def test_without_a_session_nothing_is_sensed_or_logged(rig):
 
 
 async def test_without_a_session_tab_reports_are_dropped(rig):
-    await rig.daemon.on_tab(tab("youtube.com"))
+    await rig.daemon.on_tab(tab("netflix.com"))
     await rig.daemon.on_focus(FocusEvent(pid=1, title="x", ts=T0))
     assert rig.store.events() == []
 
@@ -238,14 +238,14 @@ async def test_tab_reports_are_logged_and_a_new_site_triggers(rig):
     state = await rig.daemon.start_session("physics worksheet", 45)
     await rig.daemon.on_tab(tab("en.wikipedia.org"))
     await rig.daemon.on_tab(tab("en.wikipedia.org", tab_id=2))
-    await rig.daemon.on_tab(tab("youtube.com", focused=False))
-    await rig.daemon.on_tab(tab("youtube.com"))
+    await rig.daemon.on_tab(tab("netflix.com", focused=False))
+    await rig.daemon.on_tab(tab("netflix.com"))
     events = rig.store.events(state.session_id)
     assert [e.kind for e in events] == ["browser_tab"] * 4
     assert all(e.data["path"] == "/p" for e in events)  # query stripped again
     assert kinds(rig.store.triggers(state.session_id)) == [
         ("tab_change", "en.wikipedia.org"),
-        ("tab_change", "youtube.com"),
+        ("tab_change", "netflix.com"),
     ]
 
 
@@ -256,21 +256,21 @@ async def test_the_browser_loop_feeds_tabs_in(store, short_dir):
         runner = asyncio.create_task(r.daemon.run(ready=ready))
         await asyncio.wait_for(ready.wait(), 2)
         state = await r.daemon.start_session("t", 5)
-        r.browser.queue.put_nowait(tab("youtube.com"))
+        r.browser.queue.put_nowait(tab("netflix.com"))
         for _ in range(50):
             await asyncio.sleep(0.01)
             if store.triggers(state.session_id):
                 break
-        assert kinds(store.triggers(state.session_id)) == [("tab_change", "youtube.com")]
+        assert kinds(store.triggers(state.session_id)) == [("tab_change", "netflix.com")]
     finally:
         r.daemon.stop()
         await asyncio.wait_for(runner, 2)
 
 
 async def test_the_tab_open_at_start_counts_as_seen(rig):
-    rig.browser.latest = tab("youtube.com")
+    rig.browser.latest = tab("netflix.com")
     state = await rig.daemon.start_session("t", 5)
-    await rig.daemon.on_tab(tab("youtube.com", tab_id=3))  # same site: nothing new
+    await rig.daemon.on_tab(tab("netflix.com", tab_id=3))  # same site: nothing new
     assert rig.store.triggers(state.session_id) == []
 
 
@@ -666,20 +666,24 @@ async def test_a_website_gets_redirected_on_its_open_tab(store, short_dir):
     state = await r.daemon.start_session("essay", 45)
     await r.tick()
     await focus_on(r, CHROMIUM_PID)
-    await r.daemon.on_tab(tab("youtube.com", tab_id=42, ts=r.clock.now))
-    await r.daemon.add_verdict(verdict("youtube.com", ts=r.clock.now, scope="domain"))
+    await r.daemon.on_tab(tab("netflix.com", tab_id=42, ts=r.clock.now))
+    await r.daemon.add_verdict(verdict("netflix.com", ts=r.clock.now, scope="domain"))
     await run_for(r, 130)
-    assert [a[0] for a in done(r, state.session_id)] == ["notify", "warn", "redirect_tab"]
-    [(action, task)] = r.browser.sent
-    assert (action.app_id, action.tab_id, task) == ("youtube.com", 42, "essay")
+    kinds = [a[0] for a in done(r, state.session_id)]
+    # The fake browser never leaves the page, so the redirect goes out again each tick.
+    assert kinds[:3] == ["notify", "warn", "redirect_tab"]
+    assert set(kinds[3:]) <= {"redirect_tab"}
+    assert {(a.app_id, a.tab_id, task) for a, task in r.browser.sent} == {
+        ("netflix.com", 42, "essay")
+    }
     await r.daemon.shutdown()
 
 
 async def test_a_website_out_of_sight_is_left_alone(rig):
     state = await rig.daemon.start_session("essay", 45)
     await rig.tick()
-    await rig.daemon.on_tab(tab("youtube.com", focused=False))
-    await rig.daemon.add_verdict(verdict("youtube.com", ts=rig.clock.now, scope="domain"))
+    await rig.daemon.on_tab(tab("netflix.com", focused=False))
+    await rig.daemon.add_verdict(verdict("netflix.com", ts=rig.clock.now, scope="domain"))
     await run_for(rig, 130)
     assert done(rig, state.session_id) == []
 
@@ -691,15 +695,29 @@ async def test_a_site_counts_only_while_a_browser_is_the_focused_app(rig):
     state = await rig.daemon.start_session("essay", 45)
     await rig.tick()
     await focus_on(rig, CHROMIUM_PID)
-    await rig.daemon.on_tab(tab("youtube.com", ts=rig.clock.now))
-    await rig.daemon.add_verdict(verdict("youtube.com", ts=rig.clock.now, scope="domain"))
+    await rig.daemon.on_tab(tab("netflix.com", ts=rig.clock.now))
+    await rig.daemon.add_verdict(verdict("netflix.com", ts=rig.clock.now, scope="domain"))
     await run_for(rig, 24)
     assert [a[0] for a in done(rig, state.session_id)] == ["notify"]
 
     await focus_on(rig, FOOT_PID)  # to the terminal; the extension says nothing
     await run_for(rig, 130)
     assert [a[0] for a in done(rig, state.session_id)] == ["notify"]  # no warn, no redirect
-    assert "youtube.com" not in rig.daemon.status()["session"]["offtask"]
+    assert "netflix.com" not in rig.daemon.status()["session"]["offtask"]
+
+
+async def test_a_site_playing_sound_counts_while_another_app_is_focused(rig):
+    # Two monitors: the video plays on one while the user types in a terminal on the other.
+    # A silent tab there is left alone (above); one playing sound counts.
+    rig.sense.use("browser")
+    state = await rig.daemon.start_session("essay", 45)
+    await rig.tick()
+    await focus_on(rig, FOOT_PID)
+    playing = tab("netflix.com", focused=False, ts=rig.clock.now)
+    await rig.daemon.on_tab(playing.model_copy(update={"audible": True}))
+    await rig.daemon.add_verdict(verdict("netflix.com", ts=rig.clock.now, scope="domain"))
+    await run_for(rig, 130)
+    assert [a[0] for a in done(rig, state.session_id)][:3] == ["notify", "warn", "redirect_tab"]
 
 
 async def test_a_site_in_a_browser_behind_another_app_is_left_alone(rig):
@@ -707,8 +725,8 @@ async def test_a_site_in_a_browser_behind_another_app_is_left_alone(rig):
     state = await rig.daemon.start_session("essay", 45)
     await rig.tick()
     await focus_on(rig, FOOT_PID)
-    await rig.daemon.on_tab(tab("youtube.com", ts=rig.clock.now))  # stale "focused"
-    await rig.daemon.add_verdict(verdict("youtube.com", ts=rig.clock.now, scope="domain"))
+    await rig.daemon.on_tab(tab("netflix.com", ts=rig.clock.now))  # stale "focused"
+    await rig.daemon.add_verdict(verdict("netflix.com", ts=rig.clock.now, scope="domain"))
     await run_for(rig, 130)
     assert done(rig, state.session_id) == []
 
@@ -717,8 +735,8 @@ async def test_without_a_focus_adapter_the_extension_says_what_is_in_front(store
     r = Rig(store, short_dir, focus_detect=lambda: None)
     state = await r.daemon.start_session("essay", 45)
     await r.tick()
-    await r.daemon.on_tab(tab("youtube.com", ts=r.clock.now))
-    await r.daemon.add_verdict(verdict("youtube.com", ts=r.clock.now, scope="domain"))
+    await r.daemon.on_tab(tab("netflix.com", ts=r.clock.now))
+    await r.daemon.add_verdict(verdict("netflix.com", ts=r.clock.now, scope="domain"))
     await run_for(r, 24)
     assert [a[0] for a in done(r, state.session_id)] == ["notify"]
     await r.daemon.shutdown()
@@ -1404,5 +1422,44 @@ async def test_ending_a_session_mid_call_is_no_outage(store, short_dir):
         with pytest.raises(SessionError, match="session ended"):
             await talking
         assert r.daemon.status()["model"]["state"] == "ok"
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_a_youtube_video_is_judged_on_its_own_page_through_the_daemon(store, short_dir):
+    # The daemon rebuilt the scene before each wake and dropped [browser] page_sites, so the
+    # harness refused the page key the trigger asked about (found live).
+    from warden.llm import ScriptedBackend
+
+    key = "www.youtube.com/watch · Dice Combinations"
+    llm = ScriptedBackend(
+        [
+            _turn(),  # session start
+            _turn(("remember_verdict", {"app_id": key, "verdict": "on", "reason": "a lesson"})),
+            _turn(),
+        ]
+    )
+    r = Rig(store, short_dir, llm=llm)
+    try:
+        state = await r.daemon.start_session("CSES problems", 45)
+        await r.tick()
+        await r.daemon.drain()
+        video = BrowserTab(
+            ts=r.clock.now,
+            domain="www.youtube.com",
+            path="/watch",
+            title="Dice Combinations - YouTube",
+            tab_id=4,
+            focused=True,
+        )
+        await r.daemon.on_tab(video)
+        await r.daemon.drain()
+        traces = r.store.traces(state.session_id)
+        assert (traces[-1].trigger.kind, traces[-1].trigger.app_id) == ("tab_change", key)
+        assert traces[-1].tool_calls[0].result == "recorded: on"
+        await r.tick()  # verdicts reach the state at the next tick
+        assert r.daemon._session is not None
+        held = r.daemon._session.state.verdicts[key]
+        assert (held.verdict, held.scope) == ("on", "page")
     finally:
         await r.daemon.shutdown()

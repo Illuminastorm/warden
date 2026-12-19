@@ -23,7 +23,7 @@ it into the extension's options page, which keeps it in ``chrome.storage.local``
 
 Protocol (JSON text frames):
 
-- extension -> server: ``hello {token}``, ``tab {tab_id, domain, path, title, focused}``,
+- extension -> server: ``hello {token}``, ``tab {tab_id, domain, path, title, focused, audible}``,
   ``ping`` (every 20 s, which also keeps the MV3 service worker awake).
   ``domain == ""`` means a browser-internal page (new tab, settings, blocked.html).
 - server -> extension: ``hello_ok``, ``pong``, ``redirect {tab_id, task}``.
@@ -136,6 +136,7 @@ class _Tab(_Msg):
     path: str
     title: str
     focused: bool
+    audible: bool = False  # an older extension doesn't say
 
 
 _Inbound = TypeAdapter(Annotated[_Hello | _Ping | _Tab, Field(discriminator="type")])
@@ -311,6 +312,7 @@ class BrowserServer:
                 title=clean_title(msg.title),
                 tab_id=msg.tab_id,
                 focused=msg.focused,
+                audible=msg.audible,
             )
             self._tab_owner[tab.tab_id] = ws
             self.latest = tab

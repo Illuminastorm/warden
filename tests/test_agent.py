@@ -484,6 +484,33 @@ async def test_an_app_id_holding_a_uuid_is_aliased_for_the_model_and_mapped_back
     assert json.loads(wake.trace.tool_calls[0].result)["app_id"] == alias
 
 
+async def test_a_youtube_video_is_judged_by_its_title_not_the_forbidden_domain() -> None:
+    # The profile forbids youtube.com, but a page site is judged page by page: the profile
+    # can't forbid it whole, so the model reads the video's title.
+    st = state("dynamic programming on CSES", forbidden=["youtube.com"])
+    lesson = BrowserTab(
+        ts=T0,
+        domain="www.youtube.com",
+        path="/watch",
+        title="Dynamic Programming, CSES Problem Set - YouTube",
+        tab_id=7,
+        focused=True,
+    )
+    key = "www.youtube.com/watch · Dynamic Programming, CSES Problem Set"
+    llm = ScriptedBackend([calls(verdict(key, "on", "a lesson on the task")), done()])
+    sc = scene(table("game"), st, tab=lesson, page_sites=("youtube.com",))
+    assert sc.site == key and sc.scope(key) == "page"
+    wake = await Agent(llm).handle(trigger("tab_change", key), sc)
+    [judged] = wake.verdicts
+    assert (judged.app_id, judged.verdict, judged.scope) == (key, "on", "page")
+    [request] = llm.requests
+    assert "Dynamic Programming, CSES Problem Set" in request.messages[1].content
+    # Without page sites the same tab is youtube.com, which the profile forbids: no model.
+    plain = scene(table("game"), st, tab=lesson)
+    off = Agent(ScriptedBackend([])).cheap("www.youtube.com", trigger("tab_change"), plain)
+    assert isinstance(off, Verdict) and (off.verdict, off.source) == ("off", "profile")
+
+
 # --- the prompt ------------------------------------------------------------------------------
 
 
@@ -492,10 +519,10 @@ def test_the_prompt_is_pinned_to_its_version() -> None:
     assert text == system_prompt()
     digest = hashlib.sha256(text.encode()).hexdigest()
     # Edited the prompt? Bump PROMPT_VERSION in loop.py, then update this digest.
-    assert (PROMPT_VERSION, digest) == ("warden-v2", PINNED)
+    assert (PROMPT_VERSION, digest) == ("warden-v3", PINNED)
 
 
-PINNED = "e75f0717d98459f92d70c6ec07609d5cfaae70ded203e1a29445b15936467797"
+PINNED = "06943e1854b8ca05b8e427b19713533f651c358cee94347380ee0336f755814b"
 
 
 async def test_verdicts_made_before_a_failure_are_dropped() -> None:

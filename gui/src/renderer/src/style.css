@@ -1137,3 +1137,14 @@ main table {
   align-items: center;
   gap: 12px;
 }
+
+/* The dev suite's live feed of checks and verdicts: it grows all session, so it scrolls. */
+.dev-checks {
+  display: grid;
+  gap: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.dev-checks h3 {
+  margin: 0;
+}

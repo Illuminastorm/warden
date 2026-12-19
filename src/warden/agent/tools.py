@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from warden.agent.profile import SHELL_APPS, app_key
-from warden.apptable import to_prompt
+from warden.apptable import PAGE_SITES, is_page_key, to_prompt, web_key
 from warden.llm import Tool, ToolCall
 from warden.models import Action, App, AppTable, BrowserTab, SessionState, Verdict
 from warden.redact import alias_map, redact
@@ -56,15 +56,22 @@ class Scene:
     now: float
     tab: BrowserTab | None = None  # the last tab the extension reported, redacted
     focus_adapter: bool = True  # False: nothing reports which window is focused
+    page_sites: tuple[str, ...] = PAGE_SITES  # sites judged page by page ([browser])
+
+    @property
+    def site(self) -> str:
+        """The key of the page the open tab shows (``web_key``); "" for none."""
+        return web_key(self.tab, self.page_sites) if self.tab is not None else ""
 
     def app(self, app_id: str) -> App | None:
         return next((app for app in self.table.apps if app.app_id == app_id), None)
 
     def known(self) -> set[str]:
-        """What a verdict may be about: the apps in the table and the open tab's domain."""
+        """What a verdict may be about: the apps in the table and the open tab's page
+        (its domain, or on a page site the page: ``site``)."""
         keys = {app.app_id for app in self.table.apps}
-        if self.tab is not None and self.tab.domain:
-            keys.add(self.tab.domain)
+        if self.site:
+            keys.add(self.site)
         return keys
 
     def to_model(self, text: str) -> str:
@@ -78,15 +85,15 @@ class Scene:
         back = {alias: real for real, alias in alias_map(a.app_id for a in self.table.apps).items()}
         return back.get(key, key)
 
-    def scope(self, key: str) -> Literal["app", "domain"]:
-        if self.tab is not None and key == self.tab.domain and self.app(key) is None:
-            return "domain"
+    def scope(self, key: str) -> Literal["app", "domain", "page"]:
+        if key and key == self.site and self.app(key) is None:
+            return "page" if is_page_key(key) else "domain"
         return "app"
 
 
 def _key(**extra: Any) -> dict[str, Any]:
     return {
-        "app_id": {"type": "string", "description": "an app_id from <apps>, or a domain"},
+        "app_id": {"type": "string", "description": "an app_id from <apps>, or the <tab>'s key"},
         **extra,
     }
 
@@ -213,7 +220,7 @@ class Harness:
     def _inspect_app(self, app_id: str) -> Outcome:
         app = self.scene.app(app_id)
         if app is None:
-            if self.scene.tab is not None and app_id == self.scene.tab.domain:
+            if app_id and app_id == self.scene.site:
                 return self._get_browser_tab()
             return "refused: no such app_id; see list_apps", True
         state, now = self.scene.state, self.scene.table.ts
@@ -253,10 +260,12 @@ class Harness:
         if tab is None or not tab.domain:
             return data({"tab": None}), False
         info = {
+            "key": self.scene.site,
             "domain": tab.domain,
             "path": tab.path,
             "title": redact(tab.title),
             "focused": tab.focused,
+            "playing_sound": tab.audible,
         }
         return data(info), False
 

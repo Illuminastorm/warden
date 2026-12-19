@@ -354,7 +354,12 @@ CASES = [
         id="web-key-redirected-not-frozen",
     ),
     pytest.param(
-        A({0: [off(VIDEO, scope="domain")]}, ticks=range(201), away={VIDEO: [(121, 150)]}),
+        # Each redirect takes the page off screen, as the extension does.
+        A(
+            {0: [off(VIDEO, scope="domain")]},
+            ticks=range(201),
+            away={VIDEO: [(121, 150), (151, 201)]},
+        ),
         [
             (20, "notify", VIDEO),
             (60, "warn", VIDEO),
@@ -364,6 +369,24 @@ CASES = [
         {VIDEO: 1},
         set(),
         id="web-key-redirected-is-held-and-redirected-again-on-return",
+    ),
+    pytest.param(
+        # Back pressed before any step saw the blocked page: still on screen, so sent again
+        # at every step until it's gone (presence known: an `away` entry, here after the end).
+        A({0: [off(VIDEO, scope="domain")]}, ticks=range(0, 141, 4), away={VIDEO: [(900, 901)]}),
+        [
+            (20, "notify", VIDEO),
+            (60, "warn", VIDEO),
+            (120, "redirect_tab", VIDEO),
+            (124, "redirect_tab", VIDEO),
+            (128, "redirect_tab", VIDEO),
+            (132, "redirect_tab", VIDEO),
+            (136, "redirect_tab", VIDEO),
+            (140, "redirect_tab", VIDEO),
+        ],
+        {VIDEO: 1},
+        set(),
+        id="a-blocked-site-still-on-screen-is-redirected-again",
     ),
     pytest.param(
         A(

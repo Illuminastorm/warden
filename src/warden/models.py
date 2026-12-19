@@ -58,6 +58,7 @@ class BrowserTab(WardenModel):
     title: str
     tab_id: int
     focused: bool
+    audible: bool = False  # playing sound: it counts even when the browser isn't in front
 
 
 class Trigger(WardenModel):
@@ -81,7 +82,7 @@ class Verdict(WardenModel):
     verdict: Literal["on", "off", "unsure"]
     reason: str
     source: Literal["rule", "profile", "memory", "agent", "user"]
-    scope: Literal["exact", "domain", "app"] = "app"
+    scope: Literal["exact", "domain", "app", "page"] = "app"  # page: one page of a site
 
 
 class Action(WardenModel):

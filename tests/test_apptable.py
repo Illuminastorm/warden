@@ -654,3 +654,49 @@ def test_a_tab_is_in_front_only_while_a_browser_has_the_focus() -> None:
     assert not tab_in_front(table(browser, focused_terminal), focus_known=True)
     assert not tab_in_front(table(browser, terminal), focus_known=True)  # an empty workspace
     assert tab_in_front(table(browser, terminal), focus_known=False)  # the extension's word
+
+
+# --- page sites: YouTube judged video by video -------------------------------------------
+
+YT = ("youtube.com",)
+
+
+def test_a_page_site_key_is_its_page_and_title() -> None:
+    from warden.apptable import is_page_key, key_domain, web_key
+
+    video = tab("www.youtube.com", path="/watch", title="(3) Dynamic Programming - YouTube")
+    key = web_key(video, YT)
+    assert key == "www.youtube.com/watch · Dynamic Programming"  # unread count, suffix gone
+    assert is_page_key(key) and key_domain(key) == "www.youtube.com"
+    assert web_key(tab("www.youtube.com", title="YouTube"), YT) == "www.youtube.com/"
+    # Not a page site, or none named: the domain, as before.
+    assert web_key(tab("netflix.com"), YT) == "netflix.com"
+    assert web_key(video) == "www.youtube.com"
+    assert not is_page_key("netflix.com") and not is_page_key("pid-42")
+    long = web_key(tab("m.youtube.com", path="/watch", title="x" * 300), YT)
+    assert long.endswith("…") and len(long.split(" · ", 1)[1]) == 100
+
+
+def test_on_a_page_site_another_video_is_a_tab_change() -> None:
+    first = tab("www.youtube.com", path="/watch", title="Dynamic Programming - YouTube")
+    second = tab("www.youtube.com", path="/watch", title="Funny cats - YouTube")
+    trigger = tab_trigger(first, second, YT)
+    assert trigger is not None
+    assert trigger.app_id == "www.youtube.com/watch · Funny cats"
+    assert tab_trigger(second, second, YT) is None  # the same video: nothing new
+    assert tab_trigger(first, second) is None  # no page sites: one domain, one key
+
+
+def test_a_tab_playing_sound_counts_without_focus() -> None:
+    from warden.apptable import tab_counts
+
+    playing = tab("www.youtube.com", path="/watch", title="Montage", focused=False)
+    playing = playing.model_copy(update={"audible": True})
+    silent = tab("www.youtube.com", path="/watch", title="Montage", focused=False)
+    assert tab_counts(playing, in_front=False)  # a video on the other monitor
+    assert not tab_counts(silent, in_front=True)  # a silent tab behind another app
+    assert not tab_counts(tab("netflix.com"), in_front=False)  # focused but not in front
+    assert tab_counts(tab("netflix.com"), in_front=True)
+    trigger = tab_trigger(None, playing, YT)
+    assert trigger is not None and trigger.app_id == "www.youtube.com/watch · Montage"
+    assert tab_trigger(None, silent, YT) is None

@@ -43,7 +43,7 @@ from importlib.resources import files
 
 from warden.agent.profile import app_key, match_app, match_domain
 from warden.agent.tools import TOOLS, Harness, Scene, data, is_shell
-from warden.apptable import to_prompt
+from warden.apptable import is_page_key, key_domain, to_prompt
 from warden.config import AgentConfig
 from warden.llm import AgentRunner, Backend, ChatRequest, Message, ToolCall
 from warden.llm.base import check_private
@@ -53,7 +53,7 @@ from warden.store import ToolCallRecord, Trace
 
 log = logging.getLogger("warden.agent")
 
-PROMPT_VERSION = "warden-v2"
+PROMPT_VERSION = "warden-v3"
 _GPU_BACKGROUND_MAX = 5.0  # a "background helper" using more GPU than this isn't one
 _WARDEN = frozenset({"warden", "wardenwindow"})  # app_key of the CLI and of its window
 _COMM_LEN = 15  # the kernel keeps this much of a process name
@@ -100,8 +100,8 @@ class Agent:
         kind = trigger.kind
         if kind == "session_start":
             keys = [app.app_id for app in scene.table.apps]
-            if scene.tab is not None and scene.tab.domain and scene.tab.focused:
-                keys.append(scene.tab.domain)
+            if scene.tab is not None and scene.site and (scene.tab.focused or scene.tab.audible):
+                keys.append(scene.site)
             return keys
         if kind in ("new_app", "spike", "tab_change") and trigger.app_id:
             return [trigger.app_id]
@@ -137,6 +137,12 @@ class Agent:
             match = match_app(state.task, app.name)
             if match == "on" and _game_like(app):
                 match = None  # a name can be anything: the model judges a game
+        elif is_page_key(key):
+            # A page site (YouTube) holds study and distraction alike: the profile may allow
+            # all of it, but never forbids it whole. The model judges each page.
+            match = match_domain(state.task, key_domain(key))
+            if match == "off":
+                match = None
         else:
             match = match_domain(state.task, key)
         if match is not None:
@@ -210,7 +216,12 @@ class Agent:
         ]
         tab = scene.tab
         if tab is not None and tab.domain:
-            shown = {"domain": tab.domain, "path": tab.path, "title": redact(tab.title)}
+            shown = {
+                "key": scene.site,
+                "domain": tab.domain,
+                "path": tab.path,
+                "title": redact(tab.title),
+            }
             blocks.append(f"<tab>\n{data(shown)}\n</tab>")
         blocks.append(f"<judge>\n{data(judge)}\n</judge>")
         return [Message.system(system_prompt()), Message.user(scene.to_model("\n\n".join(blocks)))]

@@ -68,6 +68,7 @@ acts against the user.
 
 import asyncio
 import contextlib
+import dataclasses
 import logging
 import os
 import re
@@ -95,7 +96,17 @@ from warden.agent.override import (
 )
 from warden.agent.profile import profile_from_request
 from warden.agent.tools import Scene
-from warden.apptable import build, diff, focused_app, smooth, tab_in_front, tab_trigger
+from warden.apptable import (
+    build,
+    diff,
+    focused_app,
+    is_page_key,
+    smooth,
+    tab_counts,
+    tab_in_front,
+    tab_trigger,
+    web_key,
+)
 from warden.browser import BrowserServer, resolve_token
 from warden.config import Config
 from warden.control import ControlServer, default_socket_path
@@ -530,6 +541,7 @@ class Daemon:
                 now=self._clock(),
                 tab=session.tab_now,
                 focus_adapter=session.adapter is not None,
+                page_sites=self._page_sites,
             )
             session.wakes.put_nowait((trigger, scene))
 
@@ -549,13 +561,7 @@ class Daemon:
         if agent is None or self._session is not session:
             return
         # The state may have moved on while earlier wakes ran: judge against the latest.
-        scene = Scene(
-            table=scene.table,
-            state=session.state,
-            now=scene.now,
-            tab=scene.tab,
-            focus_adapter=scene.focus_adapter,
-        )
+        scene = dataclasses.replace(scene, state=session.state)  # everything else as it was
         wake = await agent.handle(trigger, scene)
         if wake.timed_out and wake.trace is not None and not wake.trace.tool_calls:
             self.model_health.timed_out()  # not one answer before the wake's deadline
@@ -592,8 +598,8 @@ class Daemon:
         present = {app.app_id for app in raw.apps}
         tab = session.tab_now
         in_front = tab_in_front(raw, focus_known=session.adapter is not None)
-        if tab is not None and tab.focused and tab.domain and in_front:
-            present.add(tab.domain)
+        if tab is not None and tab_counts(tab, in_front=in_front) and (site := self._site(tab)):
+            present.add(site)
         games = {app.app_id for app in raw.apps if _confirmed_game(app)}
         state, actions = policy.step(
             session.state,
@@ -623,7 +629,11 @@ class Daemon:
     async def _carry_out(self, session: _Session, action: Action) -> None:
         if action.kind == "redirect_tab" and action.tab_id is None:
             tab = next(
-                (t for t in (session.tab_now, session.last_tab) if t and t.domain == action.app_id),
+                (
+                    t
+                    for t in (session.tab_now, session.last_tab)
+                    if t and self._site(t) == action.app_id
+                ),
                 None,
             )
             if tab is not None:
@@ -767,9 +777,9 @@ class Daemon:
         tab = redact_tab(tab)
         session.tab_now = tab
         await self._store("log_event", session.state.session_id, "browser_tab", tab, ts=tab.ts)
-        if not tab.focused:
+        if not (tab.focused or tab.audible):
             return
-        trigger = tab_trigger(session.last_tab, tab)
+        trigger = tab_trigger(session.last_tab, tab, self._page_sites)
         session.last_tab = tab
         if trigger is not None:
             await self._dispatch(session, [trigger])
@@ -983,7 +993,7 @@ class Daemon:
         await self._store("log_verdict", session.state.session_id, forced)
         state = session.state
         kind: Any = rung
-        if scope == "domain" and rung in ("freeze", "close"):
+        if scope in ("domain", "page") and rung in ("freeze", "close"):
             kind = "redirect_tab"
         frozen = set(state.frozen)
         if kind == "freeze":
@@ -1005,15 +1015,26 @@ class Daemon:
         message = policy.message(kind, state.task.task)
         session.actions.put_nowait(Action(kind=kind, app_id=key, message=message))
 
-    def _scope(self, session: _Session, key: str) -> Literal["app", "domain"]:
-        """ "app" for a key in the app table, "domain" for a site."""
+    def _scope(self, session: _Session, key: str) -> Literal["app", "domain", "page"]:
+        """ "app" for a key in the app table, "domain" for a site, "page" for one page of a
+        page site."""
         apps = {a.app_id for a in session.table.apps} if session.table is not None else set()
         held = session.state.verdicts.get(key)
         if key in apps:
             return "app"
         if held is not None:
-            return "domain" if held.scope == "domain" else "app"
+            return held.scope if held.scope in ("domain", "page") else "app"
+        if is_page_key(key):
+            return "page"
         return "domain" if "." in key and "/" not in key else "app"
+
+    @property
+    def _page_sites(self) -> tuple[str, ...]:
+        return tuple(self.config.browser.page_sites)
+
+    def _site(self, tab: BrowserTab) -> str:
+        """The key of the page ``tab`` shows: ``web_key`` under ``[browser] page_sites``."""
+        return web_key(tab, self._page_sites)
 
     def _replay(self) -> Backend:
         """The replay backend (cassettes only; no network), made the first time it's asked."""
@@ -1130,8 +1151,8 @@ class Daemon:
         rows = [row(app.app_id, "app", app.name, app, app.title) for app in table.apps]
         tab = session.tab_now
         in_front = tab_in_front(table, focus_known=session.adapter is not None)
-        if tab is not None and tab.focused and tab.domain and in_front:
-            rows.append(row(tab.domain, "site", tab.domain, None, tab.title or None))
+        if tab is not None and tab_counts(tab, in_front=in_front) and (site := self._site(tab)):
+            rows.append(row(site, "site", tab.domain, None, tab.title or None))
         return {"sensed_at": session.sensed_at, "apps": rows}
 
     # --- overrides (Chunk 14) -----------------------------------------------------------------
