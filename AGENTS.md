@@ -17,3 +17,8 @@ A focus-keeping agent for Linux: it senses running apps at the process level, an
 6. **Privacy.** Never send screenshots, video, full URLs (strip query/fragment), full cmdlines or environment variables to a model. Use `warden.redact`.
 7. **Fail open.** If sensing, the model or an adapter fails, log it and take no action against the user.
 8. Python 3.12+, type hints everywhere, `ruff` clean, `pytest` green before a chunk is called done. One chunk = one commit/PR. Append 3 lines to `docs/log.md` per chunk.
+
+## Gotchas
+
+- **The window (`gui/`) is the main way the user talks to Warden.** Every user-facing change lands there too, with its tests: a new daemon command needs `shared/api.ts` (`WardenApi`, `METHODS`), `main/daemon.ts`, `main/ipc.ts` (`ARGUMENTS`, `liveApi`), `main/ipc.test.ts` (`GOOD`) and a screen. The CLI and the bar follow. Check the look with `gui/scripts/test-daemon.sh` + `gui/scripts/screenshot.sh` (a private daemon and a hidden display; never the user's real daemon). `npm run check` in `gui/`.
+- **Pauses** (`Daemon.pause_session` / `resume_session`; Take a break / I'm back in the window, `warden pause` / `resume`): one break of `[daemon] pause_minutes` (5) per `pause_every_minutes` (30) of the planned length, rounded down; an early resume still uses the break. Kept on the daemon's `_Session`, not in `SessionState` (no `models.py` change): `ends_at` moves out by the break when it starts and back by the unused part on an early resume; each break is a `pause` override record, from which a restarted daemon recounts breaks and carries on one still running. It uses no override.

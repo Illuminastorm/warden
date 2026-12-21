@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import type { CompiledProfile, ProfileLists } from "../../../shared/api";
+import type { CompiledProfile, PauseRule, ProfileLists } from "../../../shared/api";
 import { useApi } from "../api";
 import type { ScreenProps } from "../nav";
 import { editable, kept, ProfileEditor, type EditableLists } from "../session/ProfileEditor";
 import { errorText, oneLine } from "../session/words";
 import { newId, updateStudy, useStudy } from "../study/store";
 import { SubjectSelect } from "../study/ui";
+import { breaksHint } from "../session/PauseControls";
 
 type Phase = "idle" | "checking" | "compiling" | "starting";
 
@@ -21,6 +22,8 @@ export interface StartProps extends ScreenProps {
   onStarted?: () => void;
   /** Seconds since the epoch; the tests pass it. */
   clock?: () => number;
+  /** The daemon's break rule, for the hint under the minutes; the default without one. */
+  pauseRule?: PauseRule;
 }
 
 /**
@@ -30,7 +33,12 @@ export interface StartProps extends ScreenProps {
  * Warden, the window's own timer starts and nothing is watched. Either way the study log
  * gets an entry under the chosen subject.
  */
-export function StartScreen({ initial, onStarted, clock = () => Date.now() / 1000 }: StartProps) {
+export function StartScreen({
+  initial,
+  onStarted,
+  clock = () => Date.now() / 1000,
+  pauseRule,
+}: StartProps) {
   const api = useApi();
   const { subjects } = useStudy();
   const [task, setTask] = useState(initial?.task ?? "");
@@ -183,6 +191,9 @@ export function StartScreen({ initial, onStarted, clock = () => Date.now() / 100
           Start with Warden
         </button>
       </form>
+      {Number.isInteger(Number(minutes)) && Number(minutes) >= 1 ? (
+        <p className="quiet">{breaksHint(Number(minutes), pauseRule)}</p>
+      ) : null}
       <div className="start-options">
         <label className="check">
           <input

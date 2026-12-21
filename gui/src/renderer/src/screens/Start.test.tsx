@@ -61,6 +61,18 @@ describe("StartScreen", () => {
     ).toBeChecked();
   });
 
+  it("says how many breaks the length earns", async () => {
+    show(fakeApi());
+    expect(screen.getByText("You get 1 break of 5 min (one per 30 min of study).")).toBeVisible();
+    const box = screen.getByRole("spinbutton", { name: "Minutes" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "90");
+    expect(screen.getByText("You get 3 breaks of 5 min (one per 30 min of study).")).toBeVisible();
+    await userEvent.clear(box);
+    await userEvent.type(box, "20");
+    expect(screen.getByText(/No breaks in a session this short/)).toBeVisible();
+  });
+
   it("refuses while a session is running, and asks no model", async () => {
     const api = fakeApi({ status: async () => ok(sampleStatus({ session: sampleSession() })) });
     show(api);

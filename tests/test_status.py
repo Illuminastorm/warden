@@ -289,6 +289,7 @@ def every_state() -> list[dict | None]:
         a_status(offtask=[STEAM], frozen=[STEAM], names={STEAM: "steam"}),
         a_status(dry_run=False, offtask=[YOUTUBE]),
         stalled,
+        a_status(paused_until=NOW + 300, sensed_at=NOW - 600),
         {"session": "not a session"},
         with_model(a_status()),
         with_model(a_status(offtask=[STEAM]), "fallback"),
@@ -708,3 +709,27 @@ def test_the_css_styles_only_classes_the_bar_sets():
     css = "\n".join(body for lang, body in doc_blocks() if lang == "css")
     styled = set(re.findall(r"#custom-warden\.([\w-]+)", css))
     assert {"offtask", "off", "idle"} <= styled <= emitted
+
+
+def test_a_break_shows_as_paused_not_as_warden_off():
+    status = a_status(paused_until=NOW + 300, sensed_at=NOW - 600)  # nothing sensed: on purpose
+    bar = waybar(status)
+    assert bar["alt"] == "paused"
+    assert bar["text"] == f"paused till {clock_text(NOW + 300)} · physics worksheet"
+    assert "warden resume" in bar["tooltip"]
+    text = format_status(status)
+    assert f"paused until {clock_text(NOW + 300)}" in text
+    assert "not watching" not in text
+
+
+@pytest.mark.parametrize(
+    ("used", "most", "line"),
+    [
+        (0, 1, "1 of 1 break left (5 min each)."),
+        (1, 3, "2 of 3 breaks left (5 min each)."),
+        (0, 0, "No breaks in this session (one per 30 min of a session)."),
+    ],
+)
+def test_status_says_how_many_breaks_are_left(used, most, line):
+    status = a_status(pauses_used=used, pauses_max=most, pause_minutes=5)
+    assert f"  {line}" in format_status(status).splitlines()

@@ -98,7 +98,7 @@ class OverrideRecord(WardenModel):
 
     ts: float
     app_id: str | None
-    action: str  # "grant", "deny" or "end_session"
+    action: str  # "grant", "deny", "end_session" or "pause"
     minutes: float | None  # the pass granted, after clamping; None when there is none
     reason: str
 
@@ -345,7 +345,8 @@ class Store:
         minutes: float | None,
         reason: str,
     ) -> None:
-        """Log an override decision: ``action`` is "grant", "deny" or "end_session"."""
+        """Log an override decision: ``action`` is "grant", "deny", "end_session" or
+        "pause" (a break, with its minutes)."""
         record = OverrideRecord(ts=ts, app_id=app_id, action=action, minutes=minutes, reason=reason)
         self._insert(
             "overrides",

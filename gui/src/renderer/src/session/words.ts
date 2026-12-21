@@ -104,6 +104,7 @@ const STALL_MIN_S = 15;
 export function stalledFor(status: Status): number | null {
   const session = status.session;
   if (session === null) return null;
+  if (session.paused_until != null) return null; // on a break nothing is sensed, on purpose
   const last = session.sensed_at ?? session.watching_since;
   if (last === null) return null;
   const quiet = status.now - last;

@@ -132,6 +132,18 @@ def _bar(status: Status | None, down: str | None) -> dict[str, Any]:
 
     task = str(session["task"])
     gone = _gone_pct(session)
+    paused = session.get("paused_until")
+    if paused is not None:
+        back = clock_text(float(paused))
+        tooltip = [
+            f'On a break from "{_clip(task, TOOLTIP_CHARS)}" until {back}: nothing is watched.',
+            f"{minutes_text(float(session['remaining_s']))} of the session left after it, "
+            f"until {clock_text(float(session['ends_at']))}.",
+            "Back sooner: warden resume",
+            *dry_line,
+        ]
+        text = f"paused till {back} · {_clip(task, TASK_CHARS)}"
+        return _state("paused", text, "\n".join(tooltip), *dry, percentage=gone)
     quiet = stalled_for(status)
     if quiet is not None:
         tooltip = [
@@ -195,6 +207,8 @@ def stalled_for(status: Status) -> float | None:
     tick_s, now = status.get("tick_s"), status.get("now")
     if not session or tick_s is None or now is None:
         return None
+    if session.get("paused_until") is not None:
+        return None  # on a break nothing is sensed, on purpose
     last = session.get("sensed_at")
     if last is None:
         last = session.get("watching_since")  # not sensed yet since the daemon took it up
@@ -286,7 +300,14 @@ def format_status(status: Status) -> str:
             f'Session: "{session["task"]}", {minutes_text(session["remaining_s"])} left of '
             f"{session['minutes']} min (until {clock_text(session['ends_at'])})"
         )
-        quiet = stalled_for(status)
+        paused = session.get("paused_until")
+        if paused is not None:
+            lines.append(
+                f"  paused until {clock_text(paused)}: nothing is watched (`warden resume`)"
+            )
+        if "pauses_max" in session:
+            lines.append(f"  {pauses_text(session)}")
+        quiet = None if paused is not None else stalled_for(status)
         if quiet is not None:
             lines.append(f"  not watching: nothing sensed for {_ago(quiet)} (see `{_JOURNAL}`)")
         pulling = offtask_keys(session)
@@ -329,6 +350,16 @@ def format_status(status: Status) -> str:
 
 
 # --- small pieces ---------------------------------------------------------------------------------
+
+
+def pauses_text(session: dict[str, Any]) -> str:
+    """ "1 of 2 breaks left (5 min each)", or that the session has none."""
+    most = int(session.get("pauses_max") or 0)
+    if most == 0:
+        return "No breaks in this session (one per 30 min of a session)."
+    left = max(0, most - int(session.get("pauses_used") or 0))
+    each = session.get("pause_minutes") or 5
+    return f"{left} of {most} break{'s' if most != 1 else ''} left ({each} min each)."
 
 
 def minutes_text(seconds: float) -> str:

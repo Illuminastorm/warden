@@ -19,6 +19,19 @@ time is up or with ``end_session`` (``warden end``, or its old name ``warden sto
 asks no model, always works, and is logged as an ``end_session`` override, with the user's
 reason, when it comes before the planned end.
 
+Pauses: ``pause_session`` (``warden pause``) takes a break of ``[daemon] pause_minutes``
+(5). A session has one break per ``[daemon] pause_every_minutes`` (30) of its planned
+length, rounded down, so a 45-minute session gets one and a 20-minute one none; a break
+started counts even when ended early, and one can't start during another. Everything
+Warden froze is thawed, every off-task episode ends (strikes stay), queued actions are
+dropped, and nothing is sensed or acted on until the break is over: at ``paused_until``
+the next tick picks the session up, or ``resume_session`` (``warden resume``) does it
+sooner. The break doesn't use up the session: ``ends_at`` moves out by the whole break
+when it starts, and back by the part not taken on an early resume. A pause asks no model
+and is logged as a ``pause`` override record with its minutes (it uses no override); a
+restarted daemon counts the breaks taken from those records and carries on a break that
+hasn't ended.
+
 Overrides (Chunk 14, ``warden.agent.override``): ``warden override`` asks the daemon to open
 a conversation about one blocked key (off-task, frozen or struck, with no pass in force),
 then sends what the user types; the daemon runs each turn with the model and checks every
@@ -192,6 +205,9 @@ class _Session:
     override: "_Override | None" = None  # the override conversation going on, if any
     test: bool = False  # a test session started from the dev suite; otherwise a lesson
     llm: Backend | None = None  # the judge's model for this session
+    paused_at: float | None = None  # when the break began; None while watching
+    paused_until: float | None = None  # when the break ends on its own
+    pauses_used: int = 0  # breaks taken (out of Daemon.pauses_max)
     desk_llm: Backend | None = None  # the override desk's model for this session
 
 
@@ -389,6 +405,73 @@ class Daemon:
         """``warden end``: ``stop_session`` with the user's reason (cleaned; logged)."""
         return await self.stop_session(clean_reason(reason))
 
+    def pauses_max(self, session: _Session) -> int:
+        """How many breaks the session allows: one per ``[daemon] pause_every_minutes`` of
+        its planned length (a 45-minute session gets one, a 90-minute one three)."""
+        return session.state.task.minutes // self.config.daemon.pause_every_minutes
+
+    async def pause_session(self) -> _Session:
+        """Take one of the session's breaks, ``[daemon] pause_minutes`` long (see the module
+        docstring). Raises ``SessionError`` with no session, during a break, or with none
+        left."""
+        session = self._session
+        if session is None:
+            raise SessionError("no session is running")
+        if session.paused_until is not None:
+            raise SessionError("already on a break")
+        allowed = self.pauses_max(session)
+        if session.pauses_used >= allowed:
+            every = self.config.daemon.pause_every_minutes
+            if allowed == 0:
+                raise SessionError(f"no breaks in a session under {every} min")
+            raise SessionError(
+                f"no breaks left: {allowed} used (one per {every} min of the session)"
+            )
+        minutes = self.config.daemon.pause_minutes
+        now = self._clock()
+        session.paused_at, session.paused_until = now, now + minutes * 60
+        session.pauses_used += 1
+        _drain(session.actions)
+        await self._release(session)
+        state = session.state
+        session.state = state.model_copy(
+            update={"ends_at": state.ends_at + minutes * 60, "offtask_since": {}, "ladder": {}}
+        )
+        await self._store("log_session", session.state)
+        await self._store(
+            "log_override",
+            state.session_id,
+            ts=now,
+            app_id=None,
+            action="pause",
+            minutes=float(minutes),
+            reason="",
+        )
+        log.info("session %s paused for %d min", state.session_id, minutes)
+        return session
+
+    async def resume_session(self) -> bool:
+        """End the break now; False when nothing is paused. The minutes not taken come off
+        the session's end again."""
+        session = self._session
+        if session is None or session.paused_until is None:
+            return False
+        now = self._clock()
+        unused = max(0.0, session.paused_until - now)
+        if unused:
+            session.state = session.state.model_copy(
+                update={"ends_at": session.state.ends_at - unused}
+            )
+            await self._store("log_session", session.state)
+        self._unpause(session)
+        return True
+
+    def _unpause(self, session: _Session) -> None:
+        session.paused_at = session.paused_until = None
+        session.sensed_at = None
+        session.began_at = self._clock()  # the heartbeat counts from the end of the break
+        log.info("session %s watched again", session.state.session_id)
+
     async def resume(self) -> SessionState | None:
         """Pick up the newest unfinished session that still has time left; close the other
         unfinished ones at their planned end. Returns the resumed session's state."""
@@ -406,6 +489,17 @@ class Daemon:
             return None
         log.info("resuming session %s", live.state.session_id)
         self._begin(live.state)
+        session = self._session
+        assert session is not None
+        pauses = [
+            o
+            for o in await self._store("overrides", live.state.session_id) or []
+            if o.action == "pause"
+        ]
+        session.pauses_used = len(pauses)
+        if pauses and pauses[-1].minutes and pauses[-1].ts + pauses[-1].minutes * 60 > now:
+            session.paused_at = pauses[-1].ts  # restarted mid-break: the break goes on
+            session.paused_until = pauses[-1].ts + pauses[-1].minutes * 60
         return live.state
 
     def _begin(self, state: SessionState, *, test: bool = False) -> None:
@@ -484,6 +578,10 @@ class Daemon:
         if now >= session.state.ends_at:
             await self._end(session, ts=session.state.ends_at, reason="time up", by_user=False)
             return []
+        if session.paused_until is not None:
+            if now < session.paused_until:
+                return []  # on a break: nothing is sensed or acted on
+            self._unpause(session)
         try:
             procs, readings = await asyncio.to_thread(self._sense_or_live)
         except Exception:
@@ -620,6 +718,9 @@ class Daemon:
         while True:
             action = await session.actions.get()
             try:
+                if session.paused_until is not None and action.kind != "thaw":
+                    log.info("on a break: dropped %s for %s", action.kind, action.app_id)
+                    continue
                 await self._carry_out(session, action)
             except Exception:
                 self._failed("action", "carrying out an action failed; no action taken")
@@ -840,6 +941,15 @@ class Daemon:
             reason = req.get("reason") if "reason" in req else f"warden {cmd}"
             ended = await self.end_session(reason)
             return {"ok": True, "stopped": ended is not None, "status": self.status()}
+        if cmd == "pause":
+            try:
+                await self.pause_session()
+            except SessionError as e:
+                return {"ok": False, "error": str(e)}
+            return {"ok": True, "status": self.status()}
+        if cmd == "resume":
+            resumed = await self.resume_session()
+            return {"ok": True, "resumed": resumed, "status": self.status()}
         if cmd in _OVERRIDE_COMMANDS:
             try:
                 return {"ok": True, **await self._override_command(cmd, req)}
@@ -1062,6 +1172,10 @@ class Daemon:
                 "connected": browser.connected if browser is not None else 0,
             },
             "model": self.model_health.status(),
+            "pauses": {
+                "minutes": self.config.daemon.pause_minutes,
+                "every_minutes": self.config.daemon.pause_every_minutes,
+            },
             "session": None,
         }
         session = self._session
@@ -1078,7 +1192,11 @@ class Daemon:
             "minutes": state.task.minutes,
             "started_at": state.started_at,
             "ends_at": state.ends_at,
-            "remaining_s": max(0.0, state.ends_at - now),
+            "remaining_s": max(0.0, state.ends_at - max(now, session.paused_until or now)),
+            "paused_until": session.paused_until,
+            "pauses_used": session.pauses_used,
+            "pauses_max": self.pauses_max(session),
+            "pause_minutes": self.config.daemon.pause_minutes,
             "focus_adapter": session.adapter,
             "apps": None if table is None else len(table.apps),
             "focused": None
@@ -1412,6 +1530,12 @@ def _clean_task(task: object) -> str:
     if len(text) > MAX_TASK:
         raise SessionError(f"the task is too long ({len(text)} characters; at most {MAX_TASK})")
     return text
+
+
+def _drain(queue: asyncio.Queue[Action]) -> None:
+    while not queue.empty():
+        queue.get_nowait()
+        queue.task_done()
 
 
 async def _cancel(tasks: list[asyncio.Task[None]]) -> None:

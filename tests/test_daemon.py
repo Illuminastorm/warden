@@ -1463,3 +1463,107 @@ async def test_a_youtube_video_is_judged_on_its_own_page_through_the_daemon(stor
         assert (held.verdict, held.scope) == ("on", "page")
     finally:
         await r.daemon.shutdown()
+
+
+# --- pause ------------------------------------------------------------------------------------
+
+
+async def test_a_pause_thaws_watches_nothing_and_moves_the_end_out(store, short_dir):
+    r = Rig(store, short_dir)
+    r.daemon.config = Config(dry_run=False)
+    try:
+        state = await r.daemon.start_session("t", 45)
+        await r.tick()
+        await r.daemon.add_verdict(verdict(STEAM, ts=r.clock.now))
+        await run_for(r, 130)
+        assert r.host.verbs()[-1] == ("freeze", STEAM)
+        reply = await r.daemon.handle({"cmd": "pause"})
+        assert reply["ok"]
+        await r.daemon.drain()
+        assert r.host.verbs()[-1] == ("thaw", STEAM)
+        session = reply["status"]["session"]
+        assert session["paused_until"] == r.clock.now + 300  # 5 minutes
+        assert session["ends_at"] == state.ends_at + 300
+        assert (session["pauses_used"], session["pauses_max"], session["pause_minutes"]) == (
+            1,
+            1,
+            5,
+        )
+        assert session["frozen"] == [] and session["offtask"] == []
+        assert session["strikes"][STEAM] == 1  # the offence still counts
+        left = session["remaining_s"]
+        calls, actions = r.sense.calls, len(r.store.actions(state.session_id))
+        await run_for(r, 200)  # still on the break: STEAM is still off-task but nothing happens
+        assert r.sense.calls == calls
+        assert len(r.store.actions(state.session_id)) == actions
+        assert r.daemon.status()["session"]["remaining_s"] == left  # the clock stands still
+        await run_for(r, 110)  # the break is over: watched again
+        assert r.sense.calls > calls
+        assert r.daemon.status()["session"]["paused_until"] is None
+        [pause] = r.store.overrides(state.session_id)
+        assert (pause.action, pause.minutes) == ("pause", 5.0)
+        assert r.store.session(state.session_id).state.ends_at == state.ends_at + 300
+    finally:
+        await r.daemon.shutdown()
+
+
+async def test_resuming_early_gives_back_the_unused_minutes_but_uses_the_break(rig):
+    state = await rig.daemon.start_session("t", 45)
+    await rig.tick()
+    await rig.daemon.pause_session()
+    await rig.tick(120)  # two minutes of a five-minute break
+    reply = await rig.daemon.handle({"cmd": "resume"})
+    assert reply["ok"] and reply["resumed"]
+    assert reply["status"]["session"]["ends_at"] == state.ends_at + 120
+    assert reply["status"]["session"]["pauses_used"] == 1
+    assert rig.store.session(state.session_id).state.ends_at == state.ends_at + 120
+    calls = rig.sense.calls
+    await rig.tick()
+    assert rig.sense.calls == calls + 1
+    assert (await rig.daemon.handle({"cmd": "resume"}))["resumed"] is False
+    reply = await rig.daemon.handle({"cmd": "pause"})
+    assert not reply["ok"] and "no breaks left: 1 used" in reply["error"]
+
+
+@pytest.mark.parametrize(("minutes", "breaks"), [(20, 0), (29, 0), (30, 1), (59, 1), (90, 3)])
+async def test_one_break_per_30_minutes_of_the_session(rig, minutes, breaks):
+    await rig.daemon.start_session("t", minutes)
+    await rig.tick()
+    assert rig.daemon.status()["session"]["pauses_max"] == breaks
+    for _ in range(breaks):
+        assert (await rig.daemon.handle({"cmd": "pause"}))["ok"]
+        assert (await rig.daemon.handle({"cmd": "resume"}))["resumed"]
+    reply = await rig.daemon.handle({"cmd": "pause"})
+    assert not reply["ok"]
+    assert ("under 30 min" if breaks == 0 else "no breaks left") in reply["error"]
+
+
+async def test_no_pause_without_a_session_or_during_a_break(rig):
+    reply = await rig.daemon.handle({"cmd": "pause"})
+    assert not reply["ok"] and "no session" in reply["error"]
+    await rig.daemon.start_session("t", 90)
+    assert (await rig.daemon.handle({"cmd": "pause"}))["ok"]
+    reply = await rig.daemon.handle({"cmd": "pause"})
+    assert not reply["ok"] and "already on a break" in reply["error"]
+    assert rig.daemon.status()["session"]["pauses_used"] == 1
+
+
+async def test_a_restarted_daemon_keeps_the_breaks_taken_and_the_break_going(store, short_dir):
+    r = Rig(store, short_dir)
+    state = await r.daemon.start_session("t", 45)
+    await r.tick()
+    await r.daemon.pause_session()
+    paused_until = r.daemon.status()["session"]["paused_until"]
+    await r.daemon.shutdown()
+    again = Rig(store, short_dir)
+    again.clock.now = r.clock.now + 60
+    try:
+        assert (await again.daemon.resume()).session_id == state.session_id
+        session = again.daemon.status()["session"]
+        assert session["pauses_used"] == 1
+        assert session["paused_until"] == paused_until
+        calls = again.sense.calls
+        await again.tick()
+        assert again.sense.calls == calls  # still on the break
+    finally:
+        await again.daemon.shutdown()

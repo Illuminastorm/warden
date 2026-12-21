@@ -16,6 +16,7 @@ import {
   stalledFor,
   stalledLine,
 } from "../session/words";
+import { breaksLeftLine, PauseControls, pausedLine } from "../session/PauseControls";
 
 /**
  * What Warden knows now, as `warden status` says it, and the app table: polls `status`
@@ -136,6 +137,8 @@ function Session({
       </div>
       <div>{overridesLine(session.overrides_left, session.overrides_max)}</div>
       {quiet === null ? null : <div>{stalledLine(quiet)}</div>}
+      {breaksLeftLine(session) === null ? null : <div>{breaksLeftLine(session)}</div>}
+      {pausedLine(session) === null ? null : <div>{pausedLine(session)}</div>}
       {ending ? (
         <form onSubmit={(event) => void end(event)}>
           <p>
@@ -160,6 +163,7 @@ function Session({
         </form>
       ) : (
         <p>
+          <PauseControls session={session} onNote={onEnded} onDone={onDone} />{" "}
           <button type="button" onClick={() => setEnding(true)}>
             End session
           </button>

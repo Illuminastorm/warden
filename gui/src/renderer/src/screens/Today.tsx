@@ -25,6 +25,7 @@ import {
   type StudyLog,
 } from "../study/store";
 import { hours, Stroke, SubjectName, subjectOf } from "../study/ui";
+import { breaksLeftLine, PauseControls } from "../session/PauseControls";
 import { StartScreen } from "./Start";
 
 /**
@@ -87,6 +88,7 @@ export function TodayScreen({ arg, go }: ScreenProps) {
             arg={null}
             go={go}
             initial={fromTask ? { task: fromTask.title, subjectId: fromTask.subjectId } : undefined}
+            pauseRule={live?.pauses}
             onStarted={() => {
               setNote(null);
               status.refresh();
@@ -214,6 +216,8 @@ function SessionPage({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const quiet = stalledFor(status);
+  const onBreak =
+    session.paused_until == null ? null : Math.max(0, session.paused_until - status.now);
   const subject = entry === null ? null : subjectOf(data.subjects, entry.subjectId);
 
   const end = async (event: FormEvent) => {
@@ -234,12 +238,30 @@ function SessionPage({
       <h2 className="session-task">{session.task}</h2>
       <p>
         <SubjectName subject={subject} />{" "}
-        <span className="quiet">· Warden is keeping you on it</span>
+        <span className="quiet">
+          ·{" "}
+          {onBreak === null ? "Warden is keeping you on it" : "On a break: Warden watches nothing"}
+        </span>
       </p>
-      <p className="countdown">
-        <span className="figure">{countdown(session.remaining_s)}</span>
-        <span className="quiet"> left, until {clock(session.ends_at)}</span>
-      </p>
+      {onBreak === null ? (
+        <p className="countdown">
+          <span className="figure">{countdown(session.remaining_s)}</span>
+          <span className="quiet"> left, until {clock(session.ends_at)}</span>
+        </p>
+      ) : (
+        <>
+          <p className="countdown">
+            <span className="figure">{countdown(onBreak)}</span>
+            <span className="quiet">
+              {" "}
+              of your break left, back at {clock(session.paused_until!)}
+            </span>
+          </p>
+          <p className="quiet">
+            Then {countdown(session.remaining_s)} of the session, until {clock(session.ends_at)}.
+          </p>
+        </>
+      )}
       <div className="drain" aria-hidden="true">
         <Stroke
           ink={subject?.ink ?? "yellow"}
@@ -250,6 +272,7 @@ function SessionPage({
       </div>
       <p className="quiet">
         {overridesLine(session.overrides_left, session.overrides_max)} ·{" "}
+        {breaksLeftLine(session) === null ? null : <>{breaksLeftLine(session)} · </>}
         {dryRunLine(status.dry_run)}
       </p>
       {quiet === null ? null : <p className="note warn">{stalledLine(quiet)}</p>}
@@ -274,6 +297,7 @@ function SessionPage({
         </form>
       ) : (
         <p className="actions">
+          <PauseControls session={session} onNote={onEnded} onDone={onDone} />
           <button type="button" onClick={() => setEnding(true)}>
             End session
           </button>

@@ -1148,3 +1148,8 @@ main table {
 .dev-checks h3 {
   margin: 0;
 }
+.pause-choices {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

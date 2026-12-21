@@ -200,6 +200,20 @@ export class DaemonClient {
     );
   }
 
+  async pause(): Promise<Result<Status>> {
+    return shaped(await this.ask("pause", {}), (r) =>
+      isObject(r.status) ? (r.status as unknown as Status) : undefined,
+    );
+  }
+
+  async resume(): Promise<Result<{ resumed: boolean; status: Status }>> {
+    return shaped(await this.ask("resume", {}), (r) =>
+      typeof r.resumed === "boolean" && isObject(r.status)
+        ? { resumed: r.resumed, status: r.status as unknown as Status }
+        : undefined,
+    );
+  }
+
   async overrideOpen(key: string): Promise<Result<OverrideOpened>> {
     const result = shaped(await this.ask("override_open", { app_id: key }), (r) =>
       typeof r.id === "string" && isObject(r.app) ? (r as unknown as OverrideOpened) : undefined,

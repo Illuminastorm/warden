@@ -71,6 +71,8 @@ const GOOD: Record<Method, unknown[]> = {
   apps: [],
   start: ["physics worksheet", 45, LISTS],
   end: [""],
+  pause: [],
+  resume: [],
   compileProfile: ["physics worksheet", 45],
   overrideOpen: [String.raw`app-Hyprland-gtk\x2dlaunch-a2d6895d.scope`],
   overrideSay: ["0123456789abcdef0123456789abcdef", "for question 3"],

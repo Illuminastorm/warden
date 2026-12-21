@@ -28,6 +28,10 @@ does that, and only for apps judged off-task: by a rule, your task profile or th
 5. You need something back? `warden override` opens a short conversation. The model can grant
    a pass of up to 15 minutes, deny, or end the session with you.
 6. `warden end` stops the session at any time. No model is involved.
+7. Need a break? Pause in the window (or `warden pause`) gives you 5 minutes: Warden thaws
+   everything and watches nothing, and the session's end moves out by the break. You get
+   one break per 30 minutes of the session (45 min: 1, 90 min: 3). "I'm back" (or
+   `warden resume`) comes back sooner; the break still counts.
 
 All of this starts in **dry run**: Warden judges and logs what it would do, and acts on
 nothing.
@@ -186,6 +190,8 @@ warden start "physics worksheet" 45m      # or "physics worksheet, 45 min"; 2h, 
 warden status                             # the session and what Warden sees (--json, --waybar)
 warden override                           # ask for a blocked app back; or: warden override youtube
 warden end --reason "finished early"      # end now, no model; `warden stop` is the same
+warden pause                              # a 5-min break, one per 30 min; the end moves out
+warden resume                             # back from a break early
 warden explain 10:42                      # what Warden did around 10:42, and why
 warden summary                            # today's sessions; --date 2026-12-03, --session ID
 warden doctor                             # what works on this desktop

@@ -66,6 +66,8 @@ written out as a file::
     tick_s = 2              # how often a running session senses (nothing is sensed between sessions)
     snapshot_every_s = 10   # an unchanged app table is logged at most this often
     max_minutes = 480       # the longest session `warden start` accepts
+    pause_minutes = 5       # how long one break (`warden pause`) lasts
+    pause_every_minutes = 30  # one break per this many minutes of a session's planned length
 
     [actions]               # how actions are carried out; read by warden.actuators (Chunk 8)
     kill_after_s = 10       # close sends SIGTERM and waits this long for the app to quit...
@@ -234,6 +236,8 @@ class DaemonConfig(_Section):
     tick_s: float = Field(default=2.0, gt=0)
     snapshot_every_s: float = Field(default=10.0, ge=0)
     max_minutes: int = Field(default=480, ge=1)
+    pause_minutes: int = Field(default=5, ge=1, le=60)
+    pause_every_minutes: int = Field(default=30, ge=1)
 
 
 class ActionsConfig(_Section):

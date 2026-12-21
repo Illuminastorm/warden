@@ -85,7 +85,15 @@ export interface SessionStatus {
   minutes: number;
   started_at: number;
   ends_at: number;
+  /** Stands still during a break. */
   remaining_s: number;
+  /** When the break ends on its own; null (or absent, from an older daemon) while watching. */
+  paused_until?: number | null;
+  /** Breaks taken, and allowed (one per 30 min of the planned length). Absent from an older
+   * daemon. */
+  pauses_used?: number;
+  pauses_max?: number;
+  pause_minutes?: number;
   focus_adapter: string | null;
   /** How many apps are running, or null before the first sense. */
   apps: number | null;
@@ -113,7 +121,15 @@ export interface Status {
   focus_adapter: string | null;
   browser: { listening: boolean; connected: number };
   model: ModelHealth;
+  /** The break rule: `minutes` per break, one per `every_minutes` of a session. Absent from
+   * an older daemon. */
+  pauses?: PauseRule;
   session: SessionStatus | null;
+}
+
+export interface PauseRule {
+  minutes: number;
+  every_minutes: number;
 }
 
 // --- apps (`{"cmd": "apps"}`, new in Chunk 19) -----------------------------------------
@@ -608,6 +624,11 @@ export interface WardenApi {
   start(task: string, minutes: number, profile: ProfileLists | null): Promise<Result<Status>>;
   /** `reason` may be "" (skipped), as at `warden end`'s prompt. */
   end(reason: string): Promise<Result<EndReply>>;
+  /** One of the session's breaks: Warden thaws what it froze and watches nothing for
+   * `pause_minutes`; the end moves out to match. The daemon refuses when none are left. */
+  pause(): Promise<Result<Status>>;
+  /** Ends a break early; `resumed` false when nothing was paused. */
+  resume(): Promise<Result<{ resumed: boolean; status: Status }>>;
   /** Asks the model: takes seconds, and fails open to an empty profile. */
   compileProfile(task: string, minutes: number): Promise<Result<CompiledProfile>>;
   overrideOpen(key: string): Promise<Result<OverrideOpened>>;
@@ -646,6 +667,8 @@ export const METHODS = [
   "apps",
   "start",
   "end",
+  "pause",
+  "resume",
   "compileProfile",
   "overrideOpen",
   "overrideSay",

@@ -187,6 +187,43 @@ describe("StatusScreen", () => {
     expect(screen.getByText("Task: physics worksheet")).toBeInTheDocument();
   });
 
+  it("takes a break, shows what is left, and comes back", async () => {
+    const counted = { pauses_max: 1, pause_minutes: 5 };
+    let session = sampleSession({ ...counted, pauses_used: 0 });
+    const pause = vi.fn(async () => {
+      session = sampleSession({
+        ...counted,
+        pauses_used: 1,
+        paused_until: NOW + 300,
+        ends_at: NOW + 2400,
+      });
+      return ok(sampleStatus({ session }));
+    });
+    const resume = vi.fn(async () => {
+      session = sampleSession({ ...counted, pauses_used: 1 });
+      return ok({ resumed: true, status: sampleStatus({ session }) });
+    });
+    const api = fakeApi({
+      status: async () => ok(sampleStatus({ session, now: NOW })),
+      apps: async () => ok({ sensed_at: NOW - 1, apps: APPS }),
+      pause,
+      resume,
+    });
+    show(api);
+    expect(await screen.findByText("1 of 1 break left")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Take a 5-min break" }));
+    expect(pause).toHaveBeenCalledOnce();
+    expect(await screen.findByText("On a 5-min break.")).toBeVisible();
+    expect(
+      await screen.findByText(new RegExp(`On a break until ${clock(NOW + 300)}`)),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "I'm back" }));
+    expect(resume).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Back on.")).toBeVisible();
+    expect(await screen.findByText("0 of 1 break left")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Take a 5-min break" })).toBeDisabled();
+  });
+
   it("shows a failed apps call in one line", async () => {
     show(
       fakeApi({

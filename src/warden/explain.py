@@ -356,7 +356,7 @@ class ActionEntry(_Entry):
 
 class OverrideEntry(_Entry):
     kind: Literal["override"] = "override"
-    decision: str  # "grant" or "deny" (ending the session is its SessionEntry)
+    decision: str  # "grant", "deny" or "pause" (ending the session is its SessionEntry)
     key: str | None
     name: str | None
     minutes: float | None
@@ -1010,6 +1010,9 @@ def _override_text(entry: OverrideEntry) -> str:
         return f"Override granted: {name}{length}. Reason: {reason}"
     if entry.decision == "deny":
         return f"Override denied for {name}. Reason: {reason}"
+    if entry.decision == "pause":
+        length = "" if entry.minutes is None else f" for {minutes_number(entry.minutes)} min"
+        return f"Paused{length}: nothing watched or acted on, and the end moved out to match."
     return f"Override {clean(entry.decision, 20)} for {name}. Reason: {reason}"
 
 

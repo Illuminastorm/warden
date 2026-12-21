@@ -4,6 +4,8 @@
     warden start "physics worksheet" 45m   (or "physics worksheet, 45 min"; -y, --no-profile)
     warden profile "physics worksheet" 45m [--json]   compile a task profile; start nothing
     warden end [--reason TEXT]       end the session now, no model involved (logged; `stop` too)
+    warden pause                     a 5-min break, one per 30 min: thaw, watch nothing
+    warden resume                    end a break early
     warden override [APP]            ask for a blocked app back: a short talk with the model
     warden status [--json|--waybar [--plain]]
     warden doctor                    what works on this desktop, and what doesn't
@@ -73,6 +75,7 @@ from warden.status import (
     format_status,
     minutes_text,
     model_note,
+    pauses_text,
     waybar,
 )
 
@@ -187,6 +190,15 @@ def _parser() -> argparse.ArgumentParser:
             "--reason", help="why you're ending early (logged; asked at a terminal if left out)"
         )
         end.set_defaults(run=cmd_end)
+
+    pause = sub.add_parser(
+        "pause",
+        help="take a 5-minute break (one per 30 min of the session); the end moves out to match",
+    )
+    pause.set_defaults(run=cmd_pause)
+
+    resume = sub.add_parser("resume", help="end a break early; the session watches again")
+    resume.set_defaults(run=cmd_resume)
 
     override = sub.add_parser("override", help="ask for a blocked app back: a short conversation")
     override.add_argument("app", nargs="?", help="the blocked app or site (default: pick one)")
@@ -548,6 +560,45 @@ def _end(
     left = session.get("remaining_s")
     early = f" ({minutes_text(left)} early)" if left else ""
     say(f'Ended "{session.get("task", "the session")}"{early}.')
+    return 0
+
+
+# --- pause ------------------------------------------------------------------------------------
+
+
+def cmd_pause(args: argparse.Namespace, socket_path: Path) -> int:
+    """Take a break: the daemon thaws what it froze and watches nothing until it's over."""
+    reply = _ask("pause", socket_path)
+    if reply is None:
+        return 1
+    if not reply.get("ok"):
+        print(f"warden: {reply.get('error', 'the daemon refused')}", file=sys.stderr)
+        return 1
+    session = (reply.get("status") or {}).get("session") or {}
+    until = session.get("paused_until")
+    back = f" until {clock_text(float(until))}" if until else ""
+    print(f"Paused{back}. Nothing is watched; `warden resume` to come back sooner.")
+    if session.get("ends_at"):
+        print(f"The session now ends at {clock_text(float(session['ends_at']))}.")
+    if "pauses_max" in session:
+        print(pauses_text(session))
+    return 0
+
+
+def cmd_resume(args: argparse.Namespace, socket_path: Path) -> int:
+    """End a break early."""
+    reply = _ask("resume", socket_path)
+    if reply is None:
+        return 1
+    if not reply.get("ok"):
+        print(f"warden: {reply.get('error', 'the daemon refused')}", file=sys.stderr)
+        return 1
+    if not reply.get("resumed"):
+        print("Nothing is paused.")
+        return 0
+    session = (reply.get("status") or {}).get("session") or {}
+    end = f" The session ends at {clock_text(float(session['ends_at']))}." if session else ""
+    print(f"Back on.{end}")
     return 0
 
 
